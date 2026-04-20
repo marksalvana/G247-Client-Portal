@@ -10,17 +10,26 @@ function adminClient() {
   )
 }
 
+type BoardReport = {
+  company_id: string
+  board_id: string
+  board_found: boolean
+  items_seen: number
+  subitems_seen: number
+}
+
 type SyncStats = {
   companies_linked: number
   companies_synced: number
   projects_upserted: number
   tasks_upserted: number
   errors: { company_id: string; message: string }[]
+  boards: BoardReport[]
 }
 
 export async function syncAllBoards(): Promise<SyncStats> {
   const supabase = adminClient()
-  const stats: SyncStats = { companies_linked: 0, companies_synced: 0, projects_upserted: 0, tasks_upserted: 0, errors: [] }
+  const stats: SyncStats = { companies_linked: 0, companies_synced: 0, projects_upserted: 0, tasks_upserted: 0, errors: [], boards: [] }
 
   const { data: companies, error } = await supabase
     .from('companies')
@@ -50,13 +59,22 @@ async function syncOneCompany(
   stats: SyncStats,
 ) {
   const board = await getBoardWithItems(mondayBoardId)
-  if (!board) return
-
-  const columns = board.columns ?? []
-  const items = board.items_page?.items ?? []
+  const columns = board?.columns ?? []
+  const items = board?.items_page?.items ?? []
 
   const seenItemIds: string[] = []
   const seenSubitemIds: string[] = []
+  const subitemCount = items.reduce((n: number, it: any) => n + (it.subitems?.length ?? 0), 0)
+
+  stats.boards.push({
+    company_id: companyId,
+    board_id: mondayBoardId,
+    board_found: !!board,
+    items_seen: items.length,
+    subitems_seen: subitemCount,
+  })
+
+  if (!board) return
 
   for (const item of items) {
     const normalized = normalizeMondayItem(item, columns, companyId)

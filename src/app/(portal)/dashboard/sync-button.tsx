@@ -21,7 +21,8 @@ export function SyncButton() {
         return
       }
 
-      const { companies_synced = 0, companies_linked = 0, projects_upserted = 0, errors = [] } = json
+      const { companies_synced = 0, companies_linked = 0, projects_upserted = 0, errors = [], boards = [] } = json
+      console.log('[sync-monday]', json)
 
       if (companies_linked === 0) {
         setTone('warn')
@@ -30,6 +31,14 @@ export function SyncButton() {
         setTone('err')
         console.error('Sync errors:', errors)
         setMessage(`Sync returned ${errors.length} error${errors.length === 1 ? '' : 's'} — ${errors[0].message} (see console)`)
+      } else if (projects_upserted === 0) {
+        setTone('warn')
+        const notFound = boards.filter((b: any) => !b.board_found)
+        if (notFound.length > 0) {
+          setMessage(`Monday returned no board for id(s): ${notFound.map((b: any) => b.board_id).join(', ')}. Check the token has access or the id is correct.`)
+        } else {
+          setMessage(`Boards found but empty: ${boards.map((b: any) => `${b.board_id} (${b.items_seen} items)`).join(', ')}.`)
+        }
       } else {
         setTone('ok')
         setMessage(`Synced ${projects_upserted} projects across ${companies_synced} ${companies_synced === 1 ? 'company' : 'companies'}`)
