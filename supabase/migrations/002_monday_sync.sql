@@ -14,12 +14,16 @@ alter table public.tasks add column if not exists monday_subitem_id text;
 alter table public.tasks add column if not exists last_synced_at    timestamptz;
 alter table public.tasks add column if not exists monday_state      text;
 
--- Unique indexes for upsert-by-monday-id
-create unique index if not exists projects_monday_item_id_idx
-  on public.projects(monday_item_id) where monday_item_id is not null;
+-- Unique indexes for upsert-by-monday-id.
+-- NOTE: plain (non-partial) so supabase-js upsert({ onConflict: ... }) can use
+-- them as the arbiter. Partial indexes don't match PostgREST's bare
+-- ON CONFLICT clause. Plain unique indexes still allow multiple NULLs in
+-- Postgres, so manual rows without a Monday id remain valid.
+create unique index if not exists projects_monday_item_id_key
+  on public.projects(monday_item_id);
 
-create unique index if not exists tasks_monday_subitem_id_idx
-  on public.tasks(monday_subitem_id) where monday_subitem_id is not null;
+create unique index if not exists tasks_monday_subitem_id_key
+  on public.tasks(monday_subitem_id);
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- pg_cron schedule (every 10 min)
@@ -42,9 +46,9 @@ select cron.schedule(
   '*/10 * * * *',
   $$
   select net.http_post(
-    url := 'https://g247-client-portal.vercel.app/api/sync/monday',
+    url := 'https://<VERCEL_DOMAIN>/api/sync/monday',
     headers := jsonb_build_object(
-      'Authorization', 'Bearer 71e03f2f9d224deabb9dc9121f1bbf566d71d44d019e7930cbc096b5aff81b3d',
+      'Authorization', 'Bearer <CRON_SECRET>',
       'Content-Type', 'application/json'
     ),
     body := '{}'::jsonb
