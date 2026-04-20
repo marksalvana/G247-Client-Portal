@@ -1,0 +1,110 @@
+'use client'
+
+import { useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
+import { Card } from '@/components/ui/card'
+import { Avatar } from '@/components/ui/avatar'
+import { Modal } from '@/components/ui/modal'
+import { Btn, Field, Input, Select } from '@/components/ui/form'
+
+export function AdminSitesClient({ companies, sites }: { companies: any[]; sites: any[] }) {
+  const [local, setLocal]       = useState(sites)
+  const [showModal, setShowModal] = useState(false)
+  const [form, setForm]         = useState({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '' })
+  const [loading, setLoading]   = useState(false)
+
+  const grouped = companies.map(c => ({
+    company: c,
+    sites: local.filter(s => s.company_id === c.id),
+  })).filter(g => g.sites.length > 0)
+
+  const handleAdd = async () => {
+    if (!form.company_id || !form.name) return
+    setLoading(true)
+    const supabase = createClient()
+    const { data } = await supabase.from('sites').insert({
+      company_id:  form.company_id,
+      name:        form.name,
+      url:         form.url,
+      bugherd_url: form.bugherd_url,
+      bugherd_key: form.bugherd_key || null,
+    }).select('*, companies(name,logo)').single()
+
+    if (data) setLocal([...local, data])
+    setShowModal(false)
+    setLoading(false)
+  }
+
+  return (
+    <div className="p-9 overflow-y-auto h-full">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Superadmin</div>
+          <h1 className="text-2xl font-extrabold">BugHerd Sites</h1>
+        </div>
+        <Btn onClick={() => { setForm({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '' }); setShowModal(true) }}>+ Add Site</Btn>
+      </div>
+
+      <div className="flex flex-col gap-6">
+        {grouped.map(({ company, sites }) => (
+          <div key={company.id}>
+            <div className="flex items-center gap-2.5 mb-3">
+              <Avatar initials={company.logo} size="sm" color="#D42020" />
+              <span className="text-[15px] font-bold">{company.name}</span>
+              <span className="text-[12.5px] text-gray-400">{sites.length} site{sites.length !== 1 ? 's' : ''}</span>
+            </div>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3 ml-10">
+              {sites.map(s => (
+                <Card key={s.id} className="!p-4">
+                  <div className="text-[14px] font-bold mb-1">{s.name}</div>
+                  <div className="text-xs text-gray-400 mb-2.5">{s.url}</div>
+                  {s.bugherd_key && (
+                    <div className="px-2.5 py-1.5 bg-[#faf9f8] rounded border border-[#e8e6e3] mb-2.5">
+                      <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-0.5">BugHerd Key</div>
+                      <div className="text-[12px] font-mono text-gray-600">{s.bugherd_key}</div>
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <a href={s.bugherd_url} target="_blank" rel="noopener noreferrer"
+                      className="flex-1 py-1.5 border-[1.5px] rounded-lg text-center text-[12.5px] font-semibold no-underline hover:bg-red-50 transition-colors"
+                      style={{ borderColor: '#D42020', color: '#D42020' }}>
+                      Open BugHerd ↗
+                    </a>
+                    <Btn size="sm" variant="secondary">Edit</Btn>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </div>
+        ))}
+        {grouped.length === 0 && (
+          <div className="text-center py-16 text-gray-400">
+            <div className="text-4xl opacity-20 mb-3">⬡</div>
+            <div className="text-[15px] font-semibold">No sites added yet</div>
+          </div>
+        )}
+      </div>
+
+      {showModal && (
+        <Modal title="Add BugHerd Site" subtitle="Site Management" onClose={() => setShowModal(false)} width={480}>
+          <div className="px-7 py-5 flex flex-col gap-3.5">
+            <Field label="Client Company">
+              <Select value={form.company_id} onChange={e => setForm({ ...form, company_id: e.target.value })}>
+                <option value="">Select company</option>
+                {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Site Name" required><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Main Website" /></Field>
+            <Field label="Site URL"><Input value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} placeholder="https://example.com" /></Field>
+            <Field label="BugHerd Project URL"><Input value={form.bugherd_url} onChange={e => setForm({ ...form, bugherd_url: e.target.value })} placeholder="https://app.bugherd.com/projects/…" /></Field>
+            <Field label="BugHerd Key (optional)"><Input value={form.bugherd_key} onChange={e => setForm({ ...form, bugherd_key: e.target.value })} placeholder="bh_xxxxx" /></Field>
+            <div className="flex justify-end gap-2.5 pt-1">
+              <Btn variant="secondary" onClick={() => setShowModal(false)}>Cancel</Btn>
+              <Btn onClick={handleAdd} disabled={loading}>Add Site</Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}

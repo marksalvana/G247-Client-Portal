@@ -1,0 +1,156 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
+import { Card } from '@/components/ui/card'
+import { StatusBadge } from '@/components/ui/badge'
+import { Avatar } from '@/components/ui/avatar'
+import { Modal } from '@/components/ui/modal'
+import { Btn, Field, Input, Select, EmptyState } from '@/components/ui/form'
+import { formatDate, getInitials } from '@/lib/utils'
+
+export function CompaniesClient({ companies, pms, companyPms }: {
+  companies: any[]
+  pms: any[]
+  companyPms: any[]
+}) {
+  const router = useRouter()
+  const [local, setLocal] = useState(companies)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [showModal, setShowModal] = useState(false)
+  const [editing, setEditing] = useState<any>(null)
+  const [form, setForm] = useState({ name: '', industry: '', monday_board_id: '' })
+  const [loading, setLoading] = useState(false)
+
+  const selectedCompany = selected ? local.find(c => c.id === selected) : null
+  const getPMs = (companyId: string) => companyPms.filter(cp => cp.company_id === companyId).map(cp => pms.find(p => p.id === cp.user_id)).filter(Boolean)
+
+  const openAdd = () => { setForm({ name: '', industry: '', monday_board_id: '' }); setEditing(null); setShowModal(true) }
+  const openEdit = (c: any) => { setForm({ name: c.name, industry: c.industry, monday_board_id: c.monday_board_id ?? '' }); setEditing(c); setShowModal(true) }
+
+  const handleSave = async () => {
+    if (!form.name.trim()) return
+    setLoading(true)
+    const supabase = createClient()
+
+    if (editing) {
+      const { data } = await supabase.from('companies').update({ name: form.name, industry: form.industry, monday_board_id: form.monday_board_id || null }).eq('id', editing.id).select().single()
+      if (data) setLocal(local.map(c => c.id === editing.id ? { ...c, ...data } : c))
+    } else {
+      const { data } = await supabase.from('companies').insert({ ...form, logo: getInitials(form.name), monday_board_id: form.monday_board_id || null }).select().single()
+      if (data) setLocal([...local, { ...data, sites: [] }])
+    }
+    setShowModal(false)
+    setLoading(false)
+  }
+
+  const toggleStatus = async (id: string, current: string) => {
+    const newStatus = current === 'active' ? 'inactive' : 'active'
+    const supabase = createClient()
+    await supabase.from('companies').update({ status: newStatus }).eq('id', id)
+    setLocal(local.map(c => c.id === id ? { ...c, status: newStatus } : c))
+  }
+
+  return (
+    <div className="p-9 overflow-y-auto h-full">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Superadmin</div>
+          <h1 className="text-2xl font-extrabold">Client Companies</h1>
+        </div>
+        <Btn onClick={openAdd}>+ Add Company</Btn>
+      </div>
+
+      <div className={`grid gap-5 ${selected ? 'grid-cols-[1fr_360px]' : 'grid-cols-1'}`}>
+        <div className="flex flex-col gap-3">
+          {local.map(c => {
+            const cPMs = getPMs(c.id)
+            const isSelected = selected === c.id
+            return (
+              <Card key={c.id} onClick={() => setSelected(isSelected ? null : c.id)}
+                className={isSelected ? '!border-[1.5px] !border-[#D42020] !bg-red-50/30' : ''}>
+                <div className="flex items-start gap-3.5">
+                  <Avatar initials={c.logo} size="lg" color={c.status === 'inactive' ? '#ccc' : '#D42020'} />
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2.5 mb-1">
+                      <span className="text-[16px] font-bold">{c.name}</span>
+                      <StatusBadge status={c.status} />
+                    </div>
+                    <div className="text-[12.5px] text-gray-400 mb-2.5">{c.industry} · Since {formatDate(c.created_at, { month: 'short', year: 'numeric' })}</div>
+                    <div className="flex gap-5 text-[12.5px]">
+                      <span><strong>{c.sites?.length ?? 0}</strong> sites</span>
+                      <span><strong>{cPMs.length}</strong> PM{cPMs.length !== 1 ? 's' : ''}: {cPMs.map((p: any) => p.name.split(' ')[0]).join(', ') || '—'}</span>
+                      {c.monday_board_id && <span className="text-gray-400 font-mono text-[11px]">{c.monday_board_id}</span>}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Btn size="sm" variant="secondary" onClick={e => { e.stopPropagation(); openEdit(c) }}>Edit</Btn>
+                    <Btn size="sm" variant={c.status === 'active' ? 'danger' : 'success'} onClick={e => { e.stopPropagation(); toggleStatus(c.id, c.status) }}>
+                      {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                    </Btn>
+                  </div>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+
+        {selectedCompany && (
+          <Card className="self-start sticky top-0">
+            <div className="flex items-center gap-3 mb-5 pb-4 border-b border-[#e8e6e3]">
+              <Avatar initials={selectedCompany.logo} size="lg" color="#D42020" />
+              <div>
+                <div className="text-[16px] font-bold">{selectedCompany.name}</div>
+                <div className="text-xs text-gray-400">{selectedCompany.industry}</div>
+              </div>
+            </div>
+            <div className="mb-4">
+              <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">Project Managers</div>
+              {getPMs(selectedCompany.id).length === 0 ? <div className="text-[13px] text-gray-400">None assigned</div> :
+                getPMs(selectedCompany.id).map((pm: any) => (
+                  <div key={pm.id} className="flex items-center gap-2 mb-1.5">
+                    <Avatar initials={pm.avatar_initials} size="sm" color="#2563eb" />
+                    <div className="text-[13px]">{pm.name}</div>
+                  </div>
+                ))
+              }
+            </div>
+            <div className="mb-4">
+              <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">BugHerd Sites</div>
+              {(selectedCompany.sites ?? []).length === 0 ? <div className="text-[13px] text-gray-400">No sites connected</div> :
+                selectedCompany.sites.map((s: any) => (
+                  <div key={s.id} className="px-2.5 py-2 bg-[#faf9f8] rounded-lg border border-[#e8e6e3] mb-1.5">
+                    <div className="text-[13px] font-semibold mb-0.5">{s.name}</div>
+                    <div className="text-[11.5px] text-gray-400 mb-1">{s.url}</div>
+                    <a href={s.bugherd_url} target="_blank" rel="noopener noreferrer" className="text-[11.5px] font-semibold no-underline" style={{ color: '#D42020' }}>Open BugHerd ↗</a>
+                  </div>
+                ))
+              }
+            </div>
+            <div>
+              <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">Monday.com Board</div>
+              <div className="text-[13px] font-mono text-gray-400 bg-[#faf9f8] rounded-lg px-2.5 py-2 border border-[#e8e6e3]">
+                {selectedCompany.monday_board_id || 'Not connected'}
+              </div>
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {showModal && (
+        <Modal title={editing ? 'Edit Company' : 'Add Company'} subtitle="Client Management" onClose={() => setShowModal(false)} width={480}>
+          <div className="px-7 py-5 flex flex-col gap-4">
+            <Field label="Company Name" required><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Acme Corporation" /></Field>
+            <Field label="Industry"><Input value={form.industry} onChange={e => setForm({ ...form, industry: e.target.value })} placeholder="FMCG, Health & Wellness…" /></Field>
+            <Field label="Monday.com Board ID"><Input value={form.monday_board_id} onChange={e => setForm({ ...form, monday_board_id: e.target.value })} placeholder="1234567890" /></Field>
+            <div className="flex justify-end gap-2.5 pt-1">
+              <Btn variant="secondary" onClick={() => setShowModal(false)}>Cancel</Btn>
+              <Btn onClick={handleSave} disabled={loading}>{editing ? 'Save Changes' : 'Add Company'}</Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}

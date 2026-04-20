@@ -1,0 +1,185 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
+import { Card } from '@/components/ui/card'
+import { StatusBadge, PriorityTag } from '@/components/ui/badge'
+import { ProgressBar } from '@/components/ui/progress-bar'
+import { Btn } from '@/components/ui/form'
+import { Avatar } from '@/components/ui/avatar'
+import { formatDate } from '@/lib/utils'
+
+const STATUSES = ['All','In Progress','In Review','Awaiting Feedback','Completed']
+
+export function ProjectsClient({ profile, projects }: { profile: any; projects: any[] }) {
+  const router = useRouter()
+  const [filter, setFilter]   = useState('All')
+  const [selected, setSelected] = useState<string | null>(null)
+  const [newComment, setNewComment] = useState('')
+  const [localProjects, setLocalProjects] = useState(projects)
+
+  const filtered = filter === 'All' ? localProjects : localProjects.filter(p => p.status === filter)
+  const selectedProject = selected ? localProjects.find(p => p.id === selected) : null
+
+  const addComment = async (taskId: string) => {
+    if (!newComment.trim()) return
+    const supabase = createClient()
+    const { data } = await supabase
+      .from('task_comments')
+      .insert({ task_id: taskId, user_id: profile.id, text: newComment })
+      .select('id,text,created_at,profiles:user_id(name,avatar_initials)')
+      .single()
+
+    if (data) {
+      setLocalProjects(localProjects.map(p =>
+        p.id === selected ? {
+          ...p,
+          tasks: p.tasks.map((t: any) => t.id === taskId
+            ? { ...t, task_comments: [...(t.task_comments ?? []), data] }
+            : t)
+        } : p
+      ))
+      setNewComment('')
+    }
+  }
+
+  const isAdmin = profile.role === 'superadmin' || profile.role === 'pm'
+
+  return (
+    <div className="flex h-full overflow-hidden">
+      {/* List */}
+      <div className={`${selected ? 'w-[420px]' : 'w-full'} flex-shrink-0 p-7 overflow-y-auto border-r border-[#e8e6e3] transition-all`}>
+        <div className="mb-6">
+          <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>
+            {isAdmin ? (profile.role === 'superadmin' ? 'Superadmin' : 'Project Manager') : ''}
+          </div>
+          <h1 className="text-2xl font-extrabold">Projects</h1>
+        </div>
+        <div className="flex gap-2 mb-5 flex-wrap">
+          {STATUSES.map(s => (
+            <button key={s} onClick={() => setFilter(s)}
+              className={`px-3.5 py-1.5 rounded-full border-[1.5px] text-[12.5px] font-semibold cursor-pointer transition-colors ${
+                filter === s ? 'text-white border-[#D42020]' : 'border-[#e8e6e3] text-gray-500 hover:border-gray-300 bg-white'
+              }`}
+              style={filter === s ? { background: '#D42020' } : {}}>
+              {s}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-col gap-2.5">
+          {filtered.map(p => (
+            <Card key={p.id} onClick={() => setSelected(selected === p.id ? null : p.id)}
+              className={selected === p.id ? '!border-[#D42020] !border-[1.5px] !bg-red-50/30' : ''}>
+              <div className="flex items-start gap-2.5 mb-2.5">
+                <div className="flex-1">
+                  <div className="text-[15px] font-bold mb-1.5">{p.name}</div>
+                  <div className="flex gap-2 items-center flex-wrap">
+                    <StatusBadge status={p.status} />
+                    <PriorityTag priority={p.priority} />
+                    <span className="text-xs text-gray-400">{p.category}</span>
+                    {p.companies && <span className="text-xs text-gray-400">· {p.companies.name}</span>}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[22px] font-extrabold" style={{ color: p.progress === 100 ? '#22a861' : '#1a1a1a' }}>{p.progress}%</div>
+                  <div className="text-[11px] text-gray-400">Due {formatDate(p.due_date, { day: 'numeric', month: 'short' })}</div>
+                </div>
+              </div>
+              <ProgressBar value={p.progress} height={4} />
+              <div className="flex justify-between mt-2.5 text-xs text-gray-400">
+                <span>{p.tasks?.filter((t: any) => t.status === 'Done').length ?? 0}/{p.tasks?.length ?? 0} tasks</span>
+                {p.profiles && <span>PM: {p.profiles.name?.split(' ')[0]}</span>}
+              </div>
+            </Card>
+          ))}
+        </div>
+      </div>
+
+      {/* Detail panel */}
+      {selectedProject && (
+        <div className="flex-1 overflow-y-auto p-7">
+          <div className="flex justify-between items-start mb-5">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[1.1px] mb-1" style={{ color: '#D42020' }}>{selectedProject.category}</div>
+              <h2 className="text-xl font-extrabold">{selectedProject.name}</h2>
+              <div className="text-[13px] text-gray-400 mt-1">{selectedProject.description}</div>
+            </div>
+            <button onClick={() => setSelected(null)} className="text-gray-300 hover:text-gray-500 text-lg p-1 cursor-pointer">✕</button>
+          </div>
+
+          {/* Timeline */}
+          <Card className="mb-4">
+            <div className="text-[11px] font-bold uppercase tracking-[0.8px] text-gray-400 mb-3">Timeline</div>
+            <div className="flex gap-2.5 items-center mb-2">
+              <span className="text-xs text-gray-400 w-16">Start</span>
+              <span className="text-[13px] font-semibold">{formatDate(selectedProject.start_date)}</span>
+            </div>
+            <div className="flex gap-2.5 items-center mb-3.5">
+              <span className="text-xs text-gray-400 w-16">Due</span>
+              <span className="text-[13px] font-semibold">{formatDate(selectedProject.due_date)}</span>
+            </div>
+            <ProgressBar value={selectedProject.progress} height={6} />
+            <div className="text-xs text-gray-400 mt-1.5">{selectedProject.progress}% complete</div>
+          </Card>
+
+          {/* Tasks */}
+          <Card className="mb-4">
+            <div className="text-[11px] font-bold uppercase tracking-[0.8px] text-gray-400 mb-3.5">Tasks</div>
+            {(selectedProject.tasks ?? []).map((task: any, i: number) => (
+              <div key={task.id} className={`pb-3.5 mb-3.5 ${i < selectedProject.tasks.length - 1 ? 'border-b border-[#e8e6e3]' : ''}`}>
+                <div className="flex items-center gap-2.5 mb-2">
+                  <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ${
+                    task.status === 'Done' ? 'bg-[#22a861]' : task.status === 'In Progress' ? 'bg-[#2563eb]' : 'bg-[#e8e6e3]'
+                  }`}>
+                    {task.status === 'Done' && <span className="text-white text-[10px]">✓</span>}
+                    {task.status === 'In Progress' && <span className="bg-white w-2 h-2 rounded-full block" />}
+                  </div>
+                  <span className={`flex-1 text-[13.5px] font-semibold ${task.status === 'Done' ? 'line-through text-gray-400' : ''}`}>{task.name}</span>
+                  <StatusBadge status={task.status} />
+                  <span className="text-[11.5px] text-gray-400">{formatDate(task.due_date, { day: 'numeric', month: 'short' })}</span>
+                </div>
+
+                {(task.task_comments ?? []).length > 0 && (
+                  <div className="ml-8 mb-1.5">
+                    {task.task_comments.map((c: any) => (
+                      <div key={c.id} className="bg-[#f5f4f2] rounded-lg px-3 py-2 mb-1 text-[13px]">
+                        <span className="font-semibold">{c.profiles?.name?.split(' ')[0]}: </span>
+                        {c.text}
+                        <span className="text-[11px] text-gray-400 ml-2">{formatDate(c.created_at, { day: 'numeric', month: 'short' })}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {['Awaiting Feedback','In Progress','In Review'].includes(task.status) && (
+                  <div className="ml-8 flex gap-2 mt-1.5">
+                    <input value={newComment} onChange={e => setNewComment(e.target.value)}
+                      placeholder="Add a comment…"
+                      onKeyDown={e => e.key === 'Enter' && addComment(task.id)}
+                      className="flex-1 px-2.5 py-1.5 border-[1.5px] border-[#e8e6e3] rounded-lg text-[13px] outline-none focus:border-[#D42020]" />
+                    <Btn size="sm" onClick={() => addComment(task.id)}>Post</Btn>
+                  </div>
+                )}
+              </div>
+            ))}
+          </Card>
+
+          {/* Team */}
+          {selectedProject.profiles && (
+            <Card>
+              <div className="text-[11px] font-bold uppercase tracking-[0.8px] text-gray-400 mb-3">Assigned Team</div>
+              <div className="flex items-center gap-2.5">
+                <Avatar initials={selectedProject.profiles.avatar_initials} size="md" color="#2563eb" />
+                <div>
+                  <div className="text-[13.5px] font-semibold">{selectedProject.profiles.name}</div>
+                  <div className="text-xs text-gray-400">Project Manager</div>
+                </div>
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

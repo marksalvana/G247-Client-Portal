@@ -1,0 +1,74 @@
+'use client'
+
+import Link from 'next/link'
+import { StatCard } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
+import { StatusBadge, PriorityTag } from '@/components/ui/badge'
+import { Avatar } from '@/components/ui/avatar'
+
+export function AdminDashboard({ companies, projects, quotes, requests }: {
+  companies: any[]
+  projects: any[]
+  quotes: any[]
+  requests: any[]
+}) {
+  const activeClients  = companies.filter(c => c.status === 'active').length
+  const pendingQuotes  = quotes.filter(q => q.status === 'Awaiting Approval').length
+  const openRequests   = requests.filter(r => r.status !== 'Completed').length
+
+  return (
+    <div className="p-9 overflow-y-auto h-full">
+      <div className="mb-6">
+        <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Superadmin</div>
+        <h1 className="text-2xl font-extrabold">Agency Overview</h1>
+      </div>
+
+      <div className="grid grid-cols-4 gap-3.5 mb-7">
+        <StatCard label="Active Clients"  value={activeClients} sub={`${companies.length} total`} color="#22a861" icon="◈" />
+        <StatCard label="Live Projects"   value={projects.length} sub="across all clients"        color="#2563eb" icon="◆" />
+        <StatCard label="Quotes Pending"  value={pendingQuotes} sub="awaiting approval"            color="#D42020" icon="◎" />
+        <StatCard label="Open Requests"   value={openRequests} sub="need PM review"               color="#7c3aed" icon="⊕" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-5">
+        <Card>
+          <div className="flex items-center justify-between mb-4">
+            <div className="text-[15px] font-bold">Client Companies</div>
+            <Link href="/admin/companies" className="text-[12.5px] font-semibold px-3 py-1.5 rounded-lg border border-[#e8e6e3] hover:border-gray-300 transition-colors">Manage →</Link>
+          </div>
+          {companies.map(c => {
+            const active = projects.filter(p => p.company_id === c.id && p.status !== 'Completed').length
+            return (
+              <div key={c.id} className="flex items-center gap-3 py-2.5 border-b border-[#e8e6e3] last:border-0">
+                <Avatar initials={c.logo} size="md" color={c.status === 'inactive' ? '#ccc' : '#D42020'} />
+                <div className="flex-1">
+                  <div className="text-[13.5px] font-semibold">{c.name}</div>
+                  <div className="text-[11.5px] text-gray-400">{c.industry} · {active} active project{active !== 1 ? 's' : ''}</div>
+                </div>
+                <StatusBadge status={c.status} />
+              </div>
+            )
+          })}
+        </Card>
+
+        <div className="flex flex-col gap-4">
+          <Card>
+            <div className="flex items-center justify-between mb-3.5">
+              <div className="text-[15px] font-bold">New Requests</div>
+              <Link href="/requests" className="text-[12.5px] font-semibold px-3 py-1.5 rounded-lg border border-[#e8e6e3] hover:border-gray-300 transition-colors">View all →</Link>
+            </div>
+            {requests.slice(0, 5).map(r => (
+              <div key={r.id} className="py-2.5 border-b border-[#e8e6e3] last:border-0">
+                <div className="flex items-center justify-between mb-1">
+                  <div className="text-[13.5px] font-semibold">{r.title}</div>
+                  <StatusBadge status={r.status} />
+                </div>
+                <div className="text-xs text-gray-400">{r.companies?.name} · <PriorityTag priority={r.priority} /></div>
+              </div>
+            ))}
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}
