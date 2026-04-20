@@ -9,8 +9,13 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { Btn } from '@/components/ui/form'
 import { Avatar } from '@/components/ui/avatar'
 import { formatDate } from '@/lib/utils'
+import { isCompleted } from '@/lib/monday/helpers'
 
-const STATUSES = ['All','In Progress','In Review','Awaiting Feedback','Completed']
+const FILTERS: { label: string; match: (status: string) => boolean }[] = [
+  { label: 'All',         match: () => true },
+  { label: 'Active',      match: (s) => !isCompleted(s) },
+  { label: 'Completed',   match: (s) => isCompleted(s) },
+]
 
 export function ProjectsClient({ profile, projects }: { profile: any; projects: any[] }) {
   const router = useRouter()
@@ -19,7 +24,8 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
   const [newComment, setNewComment] = useState('')
   const [localProjects, setLocalProjects] = useState(projects)
 
-  const filtered = filter === 'All' ? localProjects : localProjects.filter(p => p.status === filter)
+  const activeFilter = FILTERS.find(f => f.label === filter) ?? FILTERS[0]
+  const filtered = localProjects.filter(p => activeFilter.match(p.status ?? ''))
   const selectedProject = selected ? localProjects.find(p => p.id === selected) : null
 
   const addComment = async (taskId: string) => {
@@ -57,13 +63,13 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
           <h1 className="text-2xl font-extrabold">Projects</h1>
         </div>
         <div className="flex gap-2 mb-5 flex-wrap">
-          {STATUSES.map(s => (
-            <button key={s} onClick={() => setFilter(s)}
+          {FILTERS.map(f => (
+            <button key={f.label} onClick={() => setFilter(f.label)}
               className={`px-3.5 py-1.5 rounded-full border-[1.5px] text-[12.5px] font-semibold cursor-pointer transition-colors ${
-                filter === s ? 'text-white border-[#D42020]' : 'border-[#e8e6e3] text-gray-500 hover:border-gray-300 bg-white'
+                filter === f.label ? 'text-white border-[#D42020]' : 'border-[#e8e6e3] text-gray-500 hover:border-gray-300 bg-white'
               }`}
-              style={filter === s ? { background: '#D42020' } : {}}>
-              {s}
+              style={filter === f.label ? { background: '#D42020' } : {}}>
+              {f.label}
             </button>
           ))}
         </div>
@@ -88,7 +94,7 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
               </div>
               <ProgressBar value={p.progress} height={4} />
               <div className="flex justify-between mt-2.5 text-xs text-gray-400">
-                <span>{p.tasks?.filter((t: any) => t.status === 'Done').length ?? 0}/{p.tasks?.length ?? 0} tasks</span>
+                <span>{p.tasks?.filter((t: any) => isCompleted(t.status)).length ?? 0}/{p.tasks?.length ?? 0} tasks</span>
                 {p.profiles && <span>PM: {p.profiles.name?.split(' ')[0]}</span>}
               </div>
             </Card>
@@ -130,12 +136,11 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
               <div key={task.id} className={`pb-3.5 mb-3.5 ${i < selectedProject.tasks.length - 1 ? 'border-b border-[#e8e6e3]' : ''}`}>
                 <div className="flex items-center gap-2.5 mb-2">
                   <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ${
-                    task.status === 'Done' ? 'bg-[#22a861]' : task.status === 'In Progress' ? 'bg-[#2563eb]' : 'bg-[#e8e6e3]'
+                    isCompleted(task.status) ? 'bg-[#22a861]' : 'bg-[#e8e6e3]'
                   }`}>
-                    {task.status === 'Done' && <span className="text-white text-[10px]">✓</span>}
-                    {task.status === 'In Progress' && <span className="bg-white w-2 h-2 rounded-full block" />}
+                    {isCompleted(task.status) && <span className="text-white text-[10px]">✓</span>}
                   </div>
-                  <span className={`flex-1 text-[13.5px] font-semibold ${task.status === 'Done' ? 'line-through text-gray-400' : ''}`}>{task.name}</span>
+                  <span className={`flex-1 text-[13.5px] font-semibold ${isCompleted(task.status) ? 'line-through text-gray-400' : ''}`}>{task.name}</span>
                   <StatusBadge status={task.status} />
                   <span className="text-[11.5px] text-gray-400">{formatDate(task.due_date, { day: 'numeric', month: 'short' })}</span>
                 </div>
@@ -152,7 +157,7 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
                   </div>
                 )}
 
-                {['Awaiting Feedback','In Progress','In Review'].includes(task.status) && (
+                {!isCompleted(task.status) && (
                   <div className="ml-8 flex gap-2 mt-1.5">
                     <input value={newComment} onChange={e => setNewComment(e.target.value)}
                       placeholder="Add a comment…"

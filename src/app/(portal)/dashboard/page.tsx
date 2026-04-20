@@ -1,7 +1,5 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getMyBoards, getBoardWithItems } from '@/lib/monday/client'
-import { normalizeMondayItem } from '@/lib/monday/helpers'
 import { AdminDashboard } from './admin-dashboard'
 import { PMDashboard } from './pm-dashboard'
 import { ClientDashboard } from './client-dashboard'
@@ -15,34 +13,27 @@ export default async function DashboardPage() {
   if (!profile) redirect('/login')
 
   if (profile.role === 'superadmin') {
-    const [{ data: companies }, boards, { data: quotes }, { data: requests }] = await Promise.all([
+    const [{ data: companies }, { data: projects }, { data: quotes }, { data: requests }] = await Promise.all([
       supabase.from('companies').select('*').order('created_at'),
-      getMyBoards(),
+      supabase.from('projects').select('id, company_id, name, status, monday_state').neq('monday_state', 'deleted'),
       supabase.from('quotes').select('*'),
       supabase.from('requests').select('*, profiles:user_id(name), companies(name)').order('created_at', { ascending: false }),
     ])
-    return <AdminDashboard companies={companies ?? []} boards={boards} quotes={quotes ?? []} requests={requests ?? []} />
+    return <AdminDashboard companies={companies ?? []} projects={projects ?? []} quotes={quotes ?? []} requests={requests ?? []} />
   }
 
   if (profile.role === 'pm') {
-    const [{ data: companyPms }, { data: approvals }, { data: requests }] = await Promise.all([
-      supabase.from('company_pms').select('company_id, companies(id,name,logo,industry,status,monday_board_id)').eq('user_id', user.id),
+    const [{ data: myProjects }, { data: approvals }, { data: requests }, { data: companyPms }] = await Promise.all([
+      supabase.from('projects')
+        .select('*, companies(name,logo), tasks(status)')
+        .eq('pm_id', user.id)
+        .neq('monday_state', 'deleted')
+        .order('created_at', { ascending: false }),
       supabase.from('approvals').select('*, projects(company_id,name)').eq('status', 'Pending'),
       supabase.from('requests').select('*, companies(name)').order('created_at', { ascending: false }),
+      supabase.from('company_pms').select('company_id, companies(*)').eq('user_id', user.id),
     ])
-
-    const boardFetches = (companyPms ?? [])
-      .filter((cp: any) => cp.companies?.monday_board_id)
-      .map((cp: any) => getBoardWithItems(cp.companies.monday_board_id).then(b => ({ board: b, company: cp.companies })))
-
-    const boardResults = await Promise.all(boardFetches)
-    const projects = boardResults.flatMap(({ board, company }) =>
-      (board?.items_page?.items ?? []).map((item: any) =>
-        normalizeMondayItem(item, board.columns ?? [], company.id)
-      )
-    )
-
-    return <PMDashboard profile={profile} projects={projects} approvals={approvals ?? []} requests={requests ?? []} companyPms={companyPms ?? []} />
+    return <PMDashboard profile={profile} projects={myProjects ?? []} approvals={approvals ?? []} requests={requests ?? []} companyPms={companyPms ?? []} />
   }
 
   // Client
@@ -50,19 +41,16 @@ export default async function DashboardPage() {
     return <div className="p-10 text-gray-400">No company assigned. Contact your administrator.</div>
   }
 
-  const [{ data: company }, { data: quotes }, { data: approvals }] = await Promise.all([
-    supabase.from('companies').select('*, sites(*)').eq('id', profile.company_id).single(),
+  const [{ data: projects }, { data: quotes }, { data: approvals }, { data: company }] = await Promise.all([
+    supabase.from('projects')
+      .select('*, tasks(status)')
+      .eq('company_id', profile.company_id)
+      .neq('monday_state', 'deleted')
+      .order('created_at', { ascending: false }),
     supabase.from('quotes').select('*').eq('company_id', profile.company_id).order('issued_date', { ascending: false }),
     supabase.from('approvals').select('*').eq('company_id', profile.company_id).order('created_at', { ascending: false }),
+    supabase.from('companies').select('*, sites(*)').eq('id', profile.company_id).single(),
   ])
 
-  let projects: any[] = []
-  if (company?.monday_board_id) {
-    const board = await getBoardWithItems(company.monday_board_id)
-    projects = (board?.items_page?.items ?? []).map((item: any) =>
-      normalizeMondayItem(item, board.columns ?? [], profile.company_id)
-    )
-  }
-
-  return <ClientDashboard profile={profile} company={company} projects={projects} quotes={quotes ?? []} approvals={approvals ?? []} />
+  return <ClientDashboard profile={profile} company={company} projects={projects ?? []} quotes={quotes ?? []} approvals={approvals ?? []} />
 }

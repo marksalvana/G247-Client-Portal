@@ -1,7 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
-import { getMyBoards, getBoardWithItems } from '@/lib/monday/client'
-import { MondayProjectsClient } from './monday-projects-client'
+import { ProjectsClient } from './projects-client'
 
 export default async function ProjectsPage() {
   const supabase = await createClient()
@@ -11,26 +10,25 @@ export default async function ProjectsPage() {
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
   if (!profile) redirect('/login')
 
-  // Client: load their company's board directly
-  if (profile.role === 'client_admin' || profile.role === 'client_user') {
-    if (!profile.company_id) {
-      return <div className="p-10 text-gray-400">No company assigned. Contact your administrator.</div>
-    }
-    const { data: company } = await supabase
-      .from('companies')
-      .select('id,name,monday_board_id')
-      .eq('id', profile.company_id)
-      .single()
+  let query = supabase
+    .from('projects')
+    .select('*, companies(name,logo), profiles:pm_id(name,avatar_initials), tasks(id,name,status,due_date,assignee_id,monday_state,task_comments(id,text,created_at,profiles:user_id(name,avatar_initials)))')
+    .neq('monday_state', 'deleted')
+    .order('created_at', { ascending: false })
 
-    if (!company?.monday_board_id) {
-      return <div className="p-10 text-gray-400">No Monday.com board linked to your company yet.</div>
-    }
-
-    const board = await getBoardWithItems(company.monday_board_id)
-    return <MondayProjectsClient profile={profile} boards={[]} initialBoard={board} />
+  if (profile.role === 'pm') {
+    query = query.eq('pm_id', user.id)
+  } else if (profile.role === 'client_admin' || profile.role === 'client_user') {
+    if (!profile.company_id) return <div className="p-10 text-gray-400">No company assigned.</div>
+    query = query.eq('company_id', profile.company_id)
   }
 
-  // Superadmin / PM: show board picker
-  const boards = await getMyBoards()
-  return <MondayProjectsClient profile={profile} boards={boards} initialBoard={null} />
+  const { data: projects } = await query
+
+  const filtered = (projects ?? []).map(p => ({
+    ...p,
+    tasks: (p.tasks ?? []).filter((t: any) => t.monday_state !== 'deleted'),
+  }))
+
+  return <ProjectsClient profile={profile} projects={filtered} />
 }

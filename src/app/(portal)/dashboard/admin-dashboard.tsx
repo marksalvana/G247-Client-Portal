@@ -5,31 +5,39 @@ import { StatCard } from '@/components/ui/card'
 import { Card } from '@/components/ui/card'
 import { StatusBadge, PriorityTag } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
+import { isCompleted } from '@/lib/monday/helpers'
+import { SyncButton } from './sync-button'
 
-export function AdminDashboard({ companies, boards, quotes, requests }: {
+export function AdminDashboard({ companies, projects, quotes, requests }: {
   companies: any[]
-  boards: any[]
+  projects: any[]
   quotes: any[]
   requests: any[]
 }) {
   const activeClients  = companies.filter(c => c.status === 'active').length
   const pendingQuotes  = quotes.filter(q => q.status === 'Awaiting Approval').length
   const openRequests   = requests.filter(r => r.status !== 'Completed').length
-  const totalItems     = boards.reduce((sum: number, b: any) => sum + (b.items_count ?? 0), 0)
+  const liveProjects   = projects.filter(p => !isCompleted(p.status)).length
 
-  const boardById: Record<string, any> = {}
-  boards.forEach((b: any) => { boardById[b.id] = b })
+  const projectsByCompany: Record<string, any[]> = {}
+  projects.forEach(p => {
+    if (!p.company_id) return
+    ;(projectsByCompany[p.company_id] ??= []).push(p)
+  })
 
   return (
     <div className="p-9 overflow-y-auto h-full">
-      <div className="mb-6">
-        <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Superadmin</div>
-        <h1 className="text-2xl font-extrabold">Agency Overview</h1>
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Superadmin</div>
+          <h1 className="text-2xl font-extrabold">Agency Overview</h1>
+        </div>
+        <SyncButton />
       </div>
 
       <div className="grid grid-cols-4 gap-3.5 mb-7">
         <StatCard label="Active Clients"  value={activeClients} sub={`${companies.length} total`} color="#22a861" icon="◈" />
-        <StatCard label="Live Projects"   value={totalItems}    sub="across all Monday boards"    color="#2563eb" icon="◆" />
+        <StatCard label="Live Projects"   value={liveProjects}  sub="across all Monday boards"    color="#2563eb" icon="◆" />
         <StatCard label="Quotes Pending"  value={pendingQuotes} sub="awaiting approval"            color="#D42020" icon="◎" />
         <StatCard label="Open Requests"   value={openRequests}  sub="need PM review"              color="#7c3aed" icon="⊕" />
       </div>
@@ -41,8 +49,8 @@ export function AdminDashboard({ companies, boards, quotes, requests }: {
             <Link href="/admin/companies" className="text-[12.5px] font-semibold px-3 py-1.5 rounded-lg border border-[#e8e6e3] hover:border-gray-300 transition-colors">Manage →</Link>
           </div>
           {companies.map(c => {
-            const board = c.monday_board_id ? boardById[c.monday_board_id] : null
-            const count = board?.items_count ?? 0
+            const list = projectsByCompany[c.id] ?? []
+            const count = list.filter(p => !isCompleted(p.status)).length
             return (
               <div key={c.id} className="flex items-center gap-3 py-2.5 border-b border-[#e8e6e3] last:border-0">
                 <Avatar initials={c.logo} size="md" color={c.status === 'inactive' ? '#ccc' : '#D42020'} />
