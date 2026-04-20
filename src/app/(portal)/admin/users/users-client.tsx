@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/card'
 import { Avatar } from '@/components/ui/avatar'
 import { Modal } from '@/components/ui/modal'
@@ -43,24 +42,22 @@ export function UsersClient({ users, companies }: { users: any[]; companies: any
   const handleAdd = async () => {
     if (!form.name || !form.email || !form.password) return
     setError(''); setLoading(true)
-    const supabase = createClient()
 
-    const { data, error: signUpError } = await supabase.auth.admin?.createUser({
-      email: form.email,
-      password: form.password,
-      user_metadata: { name: form.name, role: form.role },
-      email_confirm: true,
-    }) as any
+    const res = await fetch('/api/admin/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(form),
+    })
+    const json = await res.json()
 
-    if (signUpError) {
-      // Fallback: just insert profile if admin API not available
-      setError('Use Supabase dashboard to invite users, or set up service role key.')
+    if (!res.ok) {
+      setError(json.error ?? 'Failed to create user.')
       setLoading(false)
       return
     }
 
     const newProfile = {
-      id:               data.user.id,
+      id:               json.user.id,
       email:            form.email,
       name:             form.name,
       role:             form.role,
