@@ -62,8 +62,6 @@ async function syncOneCompany(
   const columns = board?.columns ?? []
   const items = board?.items_page?.items ?? []
 
-  const seenItemIds: string[] = []
-  const seenSubitemIds: string[] = []
   const subitemCount = items.reduce((n: number, it: any) => n + (it.subitems?.length ?? 0), 0)
 
   stats.boards.push({
@@ -74,80 +72,90 @@ async function syncOneCompany(
     subitems_seen: subitemCount,
   })
 
-  if (!board) return
+  if (!board || items.length === 0) return
+
+  const now = new Date().toISOString()
+
+  // 1. Bulk upsert all projects, return id + monday_item_id so we can link subitems
+  const projectRows = items.map((item: any) => {
+    const normalized = normalizeMondayItem(item, columns, companyId)
+    return {
+      company_id:     companyId,
+      monday_item_id: item.id,
+      monday_state:   item.state ?? 'active',
+      name:           normalized.name,
+      status:         normalized.status || 'Not Started',
+      category:       normalized.category,
+      progress:       normalized.progress,
+      due_date:       normalized.due_date || null,
+      last_synced_at: now,
+    }
+  })
+
+  const { data: projects, error: projErr } = await supabase
+    .from('projects')
+    .upsert(projectRows, { onConflict: 'monday_item_id' })
+    .select('id, monday_item_id')
+
+  if (projErr) {
+    stats.errors.push({ company_id: companyId, message: `Projects bulk upsert: ${projErr.message}` })
+    return
+  }
+
+  stats.projects_upserted += projects?.length ?? 0
+  const projectIdByMondayId = new Map<string, string>()
+  for (const p of projects ?? []) projectIdByMondayId.set(p.monday_item_id, p.id)
+
+  // 2. Build all task rows across every item, bulk upsert
+  const taskRows: any[] = []
+  const seenSubitemIds: string[] = []
 
   for (const item of items) {
-    const normalized = normalizeMondayItem(item, columns, companyId)
-    seenItemIds.push(item.id)
-
-    const { data: project, error: projErr } = await supabase
-      .from('projects')
-      .upsert({
-        company_id:     companyId,
-        monday_item_id: item.id,
-        monday_state:   item.state ?? 'active',
-        name:           normalized.name,
-        status:         normalized.status || 'Not Started',
-        category:       normalized.category,
-        progress:       normalized.progress,
-        due_date:       normalized.due_date || null,
-        last_synced_at: new Date().toISOString(),
-      }, { onConflict: 'monday_item_id' })
-      .select('id')
-      .single()
-
-    if (projErr || !project) {
-      stats.errors.push({ company_id: companyId, message: `Item ${item.id}: ${projErr?.message ?? 'upsert failed'}` })
-      continue
-    }
-    stats.projects_upserted += 1
-
+    const parentId = projectIdByMondayId.get(item.id)
+    if (!parentId) continue
     for (const sub of item.subitems ?? []) {
       seenSubitemIds.push(sub.id)
       const subNormalized = normalizeMondayItem(sub, columns, companyId)
-
-      const { error: taskErr } = await supabase
-        .from('tasks')
-        .upsert({
-          project_id:        project.id,
-          monday_subitem_id: sub.id,
-          monday_state:      sub.state ?? 'active',
-          name:              subNormalized.name,
-          status:            subNormalized.status || 'Not Started',
-          due_date:          subNormalized.due_date || null,
-          last_synced_at:    new Date().toISOString(),
-        }, { onConflict: 'monday_subitem_id' })
-
-      if (taskErr) {
-        stats.errors.push({ company_id: companyId, message: `Subitem ${sub.id}: ${taskErr.message}` })
-      } else {
-        stats.tasks_upserted += 1
-      }
+      taskRows.push({
+        project_id:        parentId,
+        monday_subitem_id: sub.id,
+        monday_state:      sub.state ?? 'active',
+        name:              subNormalized.name,
+        status:            subNormalized.status || 'Not Started',
+        due_date:          subNormalized.due_date || null,
+        last_synced_at:    now,
+      })
     }
   }
 
-  // Mark projects no longer in Monday as deleted (scoped to this company)
-  if (seenItemIds.length > 0) {
-    await supabase
-      .from('projects')
-      .update({ monday_state: 'deleted' })
-      .eq('company_id', companyId)
-      .not('monday_item_id', 'is', null)
-      .not('monday_item_id', 'in', `(${seenItemIds.map(id => `"${id}"`).join(',')})`)
+  if (taskRows.length > 0) {
+    const { error: taskErr, count } = await supabase
+      .from('tasks')
+      .upsert(taskRows, { onConflict: 'monday_subitem_id', count: 'exact' })
+
+    if (taskErr) {
+      stats.errors.push({ company_id: companyId, message: `Tasks bulk upsert: ${taskErr.message}` })
+    } else {
+      stats.tasks_upserted += count ?? taskRows.length
+    }
   }
 
-  // Mark subitem-tasks for this company's projects as deleted when no longer in Monday
+  // 3. Soft-delete items no longer in Monday (scoped to this company)
+  const seenItemIds = items.map((i: any) => i.id)
+  await supabase
+    .from('projects')
+    .update({ monday_state: 'deleted' })
+    .eq('company_id', companyId)
+    .not('monday_item_id', 'is', null)
+    .not('monday_item_id', 'in', `(${seenItemIds.map((id: string) => `"${id}"`).join(',')})`)
+
   if (seenSubitemIds.length > 0) {
-    const { data: companyProjects } = await supabase
-      .from('projects').select('id').eq('company_id', companyId)
-    const projectIds = (companyProjects ?? []).map((p: any) => p.id)
-    if (projectIds.length > 0) {
-      await supabase
-        .from('tasks')
-        .update({ monday_state: 'deleted' })
-        .in('project_id', projectIds)
-        .not('monday_subitem_id', 'is', null)
-        .not('monday_subitem_id', 'in', `(${seenSubitemIds.map(id => `"${id}"`).join(',')})`)
-    }
+    const projectIds = [...projectIdByMondayId.values()]
+    await supabase
+      .from('tasks')
+      .update({ monday_state: 'deleted' })
+      .in('project_id', projectIds)
+      .not('monday_subitem_id', 'is', null)
+      .not('monday_subitem_id', 'in', `(${seenSubitemIds.map(id => `"${id}"`).join(',')})`)
   }
 }
