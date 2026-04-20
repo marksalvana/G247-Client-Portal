@@ -8,6 +8,7 @@ export function SyncButton() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [tone, setTone] = useState<'ok' | 'warn' | 'err'>('ok')
 
   const handleSync = async () => {
     setLoading(true); setMessage(null)
@@ -15,22 +16,39 @@ export function SyncButton() {
       const res = await fetch('/api/sync/monday', { method: 'POST' })
       const json = await res.json()
       if (!res.ok) {
+        setTone('err')
         setMessage(json.error ?? 'Sync failed')
+        return
+      }
+
+      const { companies_synced = 0, companies_linked = 0, projects_upserted = 0, errors = [] } = json
+
+      if (companies_linked === 0) {
+        setTone('warn')
+        setMessage('No companies have a Monday board linked. Assign monday_board_id on a company first.')
+      } else if (errors.length > 0) {
+        setTone('err')
+        console.error('Sync errors:', errors)
+        setMessage(`Sync returned ${errors.length} error${errors.length === 1 ? '' : 's'} — ${errors[0].message} (see console)`)
       } else {
-        setMessage(`Synced ${json.projects_upserted} projects across ${json.companies_synced} ${json.companies_synced === 1 ? 'company' : 'companies'}`)
+        setTone('ok')
+        setMessage(`Synced ${projects_upserted} projects across ${companies_synced} ${companies_synced === 1 ? 'company' : 'companies'}`)
         router.refresh()
       }
     } catch (e: any) {
+      setTone('err')
       setMessage(e.message ?? 'Sync failed')
     } finally {
       setLoading(false)
-      setTimeout(() => setMessage(null), 5000)
+      setTimeout(() => setMessage(null), 10000)
     }
   }
 
+  const color = tone === 'err' ? 'text-red-600' : tone === 'warn' ? 'text-amber-600' : 'text-gray-500'
+
   return (
     <div className="flex items-center gap-3">
-      {message && <span className="text-[12.5px] text-gray-500">{message}</span>}
+      {message && <span className={`text-[12.5px] ${color} max-w-[520px]`}>{message}</span>}
       <Btn size="sm" onClick={handleSync} disabled={loading}>
         {loading ? 'Syncing…' : 'Sync Monday'}
       </Btn>

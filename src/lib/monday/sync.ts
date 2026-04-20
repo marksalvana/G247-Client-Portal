@@ -11,6 +11,7 @@ function adminClient() {
 }
 
 type SyncStats = {
+  companies_linked: number
   companies_synced: number
   projects_upserted: number
   tasks_upserted: number
@@ -19,7 +20,7 @@ type SyncStats = {
 
 export async function syncAllBoards(): Promise<SyncStats> {
   const supabase = adminClient()
-  const stats: SyncStats = { companies_synced: 0, projects_upserted: 0, tasks_upserted: 0, errors: [] }
+  const stats: SyncStats = { companies_linked: 0, companies_synced: 0, projects_upserted: 0, tasks_upserted: 0, errors: [] }
 
   const { data: companies, error } = await supabase
     .from('companies')
@@ -27,6 +28,8 @@ export async function syncAllBoards(): Promise<SyncStats> {
     .not('monday_board_id', 'is', null)
 
   if (error) throw new Error(`Failed to load companies: ${error.message}`)
+
+  stats.companies_linked = companies?.length ?? 0
 
   await Promise.all((companies ?? []).map(async (company) => {
     try {

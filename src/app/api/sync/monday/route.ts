@@ -28,8 +28,11 @@ async function run(request: Request) {
 
   try {
     const stats = await syncAllBoards()
+    if (stats.errors.length > 0) console.warn('[monday-sync] partial errors', stats.errors)
+    console.log('[monday-sync]', { source: auth.source, ...stats, errors_count: stats.errors.length })
     return NextResponse.json({ ok: true, ...stats })
   } catch (e: any) {
+    console.error('[monday-sync] failed', e)
     return NextResponse.json({ error: e.message ?? 'Sync failed' }, { status: 500 })
   }
 }

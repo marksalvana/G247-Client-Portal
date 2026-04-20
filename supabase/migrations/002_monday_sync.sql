@@ -42,9 +42,9 @@ select cron.schedule(
   '*/10 * * * *',
   $$
   select net.http_post(
-    url := 'https://<VERCEL_DOMAIN>/api/sync/monday',
+    url := 'https://g247-client-portal.vercel.app/api/sync/monday',
     headers := jsonb_build_object(
-      'Authorization', 'Bearer <CRON_SECRET>',
+      'Authorization', 'Bearer 71e03f2f9d224deabb9dc9121f1bbf566d71d44d019e7930cbc096b5aff81b3d',
       'Content-Type', 'application/json'
     ),
     body := '{}'::jsonb
