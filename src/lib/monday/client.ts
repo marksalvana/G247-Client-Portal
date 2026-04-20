@@ -42,6 +42,35 @@ export async function getBoardItems(boardId: string) {
   return data?.boards?.[0] ?? null
 }
 
+export async function getBoardWithItems(boardId: string) {
+  const data = await mondayQuery(`
+    query ($boardId: ID!) {
+      boards(ids: [$boardId]) {
+        id
+        name
+        columns { id title type }
+        groups { id title color }
+        items_page(limit: 100) {
+          items {
+            id
+            name
+            state
+            group { id title color }
+            column_values { id text value }
+            subitems {
+              id
+              name
+              state
+              column_values { id text value }
+            }
+          }
+        }
+      }
+    }
+  `, { boardId })
+  return data?.boards?.[0] ?? null
+}
+
 export async function getMyBoards() {
   const data = await mondayQuery(`
     query {

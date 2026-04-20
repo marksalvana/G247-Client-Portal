@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getBoardItems, getMyBoards } from '@/lib/monday/client'
+import { getBoardWithItems, getMyBoards } from '@/lib/monday/client'
 import { createClient } from '@/lib/supabase/server'
 
 export async function GET(request: Request) {
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
   try {
     if (boardId) {
-      const items = await getBoardItems(boardId)
+      const items = await getBoardWithItems(boardId)
       return NextResponse.json({ items })
     }
     const boards = await getMyBoards()
