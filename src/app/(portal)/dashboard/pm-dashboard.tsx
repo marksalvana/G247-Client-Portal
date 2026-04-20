@@ -6,6 +6,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { EmptyState } from '@/components/ui/form'
 import { formatDate } from '@/lib/utils'
+import { isCompleted } from '@/lib/monday/helpers'
 
 export function PMDashboard({ profile, projects, approvals, requests, companyPms }: {
   profile: any
@@ -14,7 +15,7 @@ export function PMDashboard({ profile, projects, approvals, requests, companyPms
   requests: any[]
   companyPms: any[]
 }) {
-  const activeProjects = projects.filter(p => p.status !== 'Completed')
+  const activeProjects = projects.filter(p => !isCompleted(p.status))
   const myClients = companyPms.map(cp => cp.companies).filter(Boolean)
 
   return (
@@ -52,14 +53,14 @@ export function PMDashboard({ profile, projects, approvals, requests, companyPms
           <Card>
             <div className="text-[15px] font-bold mb-1">Active Projects</div>
             {activeProjects.map(p => {
-              const doneTasks = p.tasks?.filter((t: any) => t.status === 'Done').length ?? 0
+              const doneTasks = p.tasks?.filter((t: any) => isCompleted(t.status)).length ?? 0
               const totalTasks = p.tasks?.length ?? 0
               return (
                 <div key={p.id} className="py-3 border-b border-[#e8e6e3] last:border-0">
                   <div className="flex justify-between items-start mb-1.5">
                     <div>
                       <div className="text-[14px] font-bold">{p.name}</div>
-                      <div className="text-xs text-gray-400 mt-0.5">{p.companies?.name} · {p.category}</div>
+                      <div className="text-xs text-gray-400 mt-0.5">{p.category}</div>
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge status={p.status} />

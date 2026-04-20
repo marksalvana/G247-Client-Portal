@@ -8,6 +8,7 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { Btn } from '@/components/ui/form'
 import { NewRequestModal } from '../requests/new-request-modal'
 import { formatDate, formatCurrency } from '@/lib/utils'
+import { isCompleted, isAwaitingFeedback } from '@/lib/monday/helpers'
 
 export function ClientDashboard({ profile, company, projects, quotes, approvals }: {
   profile: any
@@ -19,8 +20,8 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
   const [showRequest, setShowRequest] = useState(false)
   const pendingQuotes    = quotes.filter(q => q.status === 'Awaiting Approval')
   const pendingApprovals = approvals.filter(a => a.status === 'Pending')
-  const activeProjects   = projects.filter(p => p.status !== 'Completed')
-  const awaitingFeedback = projects.filter(p => p.status === 'Awaiting Feedback')
+  const activeProjects   = projects.filter(p => !isCompleted(p.status))
+  const awaitingFeedback = projects.filter(p => isAwaitingFeedback(p.status))
 
   const [todos, setTodos] = useState([
     ...awaitingFeedback.map(p => ({ id: `proj-${p.id}`, text: `Feedback required: ${p.name}`, priority: 'High', done: false })),

@@ -6,15 +6,19 @@ import { Card } from '@/components/ui/card'
 import { StatusBadge, PriorityTag } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
 
-export function AdminDashboard({ companies, projects, quotes, requests }: {
+export function AdminDashboard({ companies, boards, quotes, requests }: {
   companies: any[]
-  projects: any[]
+  boards: any[]
   quotes: any[]
   requests: any[]
 }) {
   const activeClients  = companies.filter(c => c.status === 'active').length
   const pendingQuotes  = quotes.filter(q => q.status === 'Awaiting Approval').length
   const openRequests   = requests.filter(r => r.status !== 'Completed').length
+  const totalItems     = boards.reduce((sum: number, b: any) => sum + (b.items_count ?? 0), 0)
+
+  const boardById: Record<string, any> = {}
+  boards.forEach((b: any) => { boardById[b.id] = b })
 
   return (
     <div className="p-9 overflow-y-auto h-full">
@@ -25,9 +29,9 @@ export function AdminDashboard({ companies, projects, quotes, requests }: {
 
       <div className="grid grid-cols-4 gap-3.5 mb-7">
         <StatCard label="Active Clients"  value={activeClients} sub={`${companies.length} total`} color="#22a861" icon="◈" />
-        <StatCard label="Live Projects"   value={projects.length} sub="across all clients"        color="#2563eb" icon="◆" />
+        <StatCard label="Live Projects"   value={totalItems}    sub="across all Monday boards"    color="#2563eb" icon="◆" />
         <StatCard label="Quotes Pending"  value={pendingQuotes} sub="awaiting approval"            color="#D42020" icon="◎" />
-        <StatCard label="Open Requests"   value={openRequests} sub="need PM review"               color="#7c3aed" icon="⊕" />
+        <StatCard label="Open Requests"   value={openRequests}  sub="need PM review"              color="#7c3aed" icon="⊕" />
       </div>
 
       <div className="grid grid-cols-2 gap-5">
@@ -37,13 +41,17 @@ export function AdminDashboard({ companies, projects, quotes, requests }: {
             <Link href="/admin/companies" className="text-[12.5px] font-semibold px-3 py-1.5 rounded-lg border border-[#e8e6e3] hover:border-gray-300 transition-colors">Manage →</Link>
           </div>
           {companies.map(c => {
-            const active = projects.filter(p => p.company_id === c.id && p.status !== 'Completed').length
+            const board = c.monday_board_id ? boardById[c.monday_board_id] : null
+            const count = board?.items_count ?? 0
             return (
               <div key={c.id} className="flex items-center gap-3 py-2.5 border-b border-[#e8e6e3] last:border-0">
                 <Avatar initials={c.logo} size="md" color={c.status === 'inactive' ? '#ccc' : '#D42020'} />
                 <div className="flex-1">
                   <div className="text-[13.5px] font-semibold">{c.name}</div>
-                  <div className="text-[11.5px] text-gray-400">{c.industry} · {active} active project{active !== 1 ? 's' : ''}</div>
+                  <div className="text-[11.5px] text-gray-400">
+                    {c.industry} · {count} project{count !== 1 ? 's' : ''}
+                    {!c.monday_board_id && <span className="ml-1 text-amber-500">· no board linked</span>}
+                  </div>
                 </div>
                 <StatusBadge status={c.status} />
               </div>
@@ -66,6 +74,7 @@ export function AdminDashboard({ companies, projects, quotes, requests }: {
                 <div className="text-xs text-gray-400">{r.companies?.name} · <PriorityTag priority={r.priority} /></div>
               </div>
             ))}
+            {requests.length === 0 && <div className="text-[13px] text-gray-400 py-4 text-center">No requests yet.</div>}
           </Card>
         </div>
       </div>
