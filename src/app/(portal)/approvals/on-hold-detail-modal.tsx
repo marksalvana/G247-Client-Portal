@@ -60,16 +60,24 @@ export function OnHoldDetailModal({ profile, project, onClose, onCommentAdded }:
   const post = async () => {
     if (!text.trim() || posting) return
     setPosting(true); setError(null)
+    const body = text.trim()
     try {
       const supabase = createClient()
       const { data, error } = await supabase
         .from('project_comments')
-        .insert({ project_id: project.id, user_id: profile.id, text: text.trim() })
+        .insert({ project_id: project.id, user_id: profile.id, text: body })
         .select('id, text, created_at, profiles:user_id(name, avatar_initials)')
         .single()
       if (error) throw error
       onCommentAdded(data)
       setText('')
+
+      // Best-effort mirror to Monday.com as an item update.
+      fetch('/api/monday/updates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'project', id: project.id, text: body }),
+      }).catch(() => {})
     } catch (e: any) {
       setError(e.message ?? 'Failed to post comment')
     } finally {

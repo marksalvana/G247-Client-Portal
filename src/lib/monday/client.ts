@@ -119,6 +119,17 @@ export async function createItem(boardId: string, itemName: string, columnValues
   return data?.create_item
 }
 
+export async function createItemUpdate(itemId: string, body: string) {
+  const data = await mondayQuery(`
+    mutation ($itemId: ID!, $body: String!) {
+      create_update(item_id: $itemId, body: $body) {
+        id
+      }
+    }
+  `, { itemId, body })
+  return data?.create_update
+}
+
 export async function updateItemStatus(boardId: string, itemId: string, columnId: string, value: string) {
   const data = await mondayQuery(`
     mutation ($boardId: ID!, $itemId: ID!, $columnId: String!, $value: JSON!) {

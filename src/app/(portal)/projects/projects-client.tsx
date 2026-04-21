@@ -30,10 +30,11 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
 
   const addComment = async (taskId: string) => {
     if (!newComment.trim()) return
+    const body = newComment
     const supabase = createClient()
     const { data } = await supabase
       .from('task_comments')
-      .insert({ task_id: taskId, user_id: profile.id, text: newComment })
+      .insert({ task_id: taskId, user_id: profile.id, text: body })
       .select('id,text,created_at,profiles:user_id(name,avatar_initials)')
       .single()
 
@@ -47,6 +48,13 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
         } : p
       ))
       setNewComment('')
+
+      // Best-effort mirror to Monday.com as a subitem update.
+      fetch('/api/monday/updates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'task', id: taskId, text: body }),
+      }).catch(() => {})
     }
   }
 
