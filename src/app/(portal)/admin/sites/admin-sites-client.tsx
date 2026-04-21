@@ -13,6 +13,25 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
   const [form, setForm]         = useState({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '', bugherd_project_id: '' })
   const [loading, setLoading]   = useState(false)
 
+  const [showDiag, setShowDiag] = useState(false)
+  const [diagLoading, setDiagLoading] = useState(false)
+  const [diagProjects, setDiagProjects] = useState<any[] | null>(null)
+  const [diagError, setDiagError] = useState<string | null>(null)
+
+  const openDiag = async () => {
+    setShowDiag(true); setDiagLoading(true); setDiagError(null); setDiagProjects(null)
+    try {
+      const res = await fetch('/api/bugherd/projects')
+      const json = await res.json()
+      if (!res.ok) setDiagError(json.error ?? 'Failed to load BugHerd projects')
+      else setDiagProjects(json.projects ?? [])
+    } catch (e: any) {
+      setDiagError(e.message ?? 'Failed to load BugHerd projects')
+    } finally {
+      setDiagLoading(false)
+    }
+  }
+
   const grouped = companies.map(c => ({
     company: c,
     sites: local.filter(s => s.company_id === c.id),
@@ -43,7 +62,10 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
           <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Superadmin</div>
           <h1 className="text-2xl font-extrabold">BugHerd Sites</h1>
         </div>
-        <Btn onClick={() => { setForm({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '', bugherd_project_id: '' }); setShowModal(true) }}>+ Add Site</Btn>
+        <div className="flex gap-2">
+          <Btn variant="secondary" onClick={openDiag}>Test BugHerd API</Btn>
+          <Btn onClick={() => { setForm({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '', bugherd_project_id: '' }); setShowModal(true) }}>+ Add Site</Btn>
+        </div>
       </div>
 
       <div className="flex flex-col gap-6">
@@ -95,6 +117,34 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
           </div>
         )}
       </div>
+
+      {showDiag && (
+        <Modal title="BugHerd projects visible to API key" subtitle="Diagnostic" onClose={() => setShowDiag(false)} width={560}>
+          <div className="px-7 py-5">
+            {diagLoading && <div className="text-[13px] text-gray-400">Fetching projects…</div>}
+            {diagError && (
+              <div className="text-[13px] text-red-600 whitespace-pre-wrap break-words bg-red-50 border border-red-200 rounded-lg p-3">{diagError}</div>
+            )}
+            {diagProjects && diagProjects.length === 0 && !diagError && (
+              <div className="text-[13px] text-gray-400">No projects accessible with this API key. Check BUGHERD_API_KEY is correct.</div>
+            )}
+            {diagProjects && diagProjects.length > 0 && (
+              <>
+                <div className="text-[12.5px] text-gray-500 mb-3">Copy a Project ID below into the corresponding site row.</div>
+                <div className="flex flex-col gap-1.5 max-h-[50vh] overflow-y-auto">
+                  {diagProjects.map((p: any) => (
+                    <div key={p.id} className="flex items-center gap-3 px-3 py-2 border border-[#e8e6e3] rounded-lg">
+                      <span className="font-mono text-[12px] text-[#D42020] font-bold w-24">{p.id}</span>
+                      <span className="text-[13.5px] font-semibold flex-1 truncate">{p.name}</span>
+                      {p.organization?.name && <span className="text-[11px] text-gray-400">{p.organization.name}</span>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
 
       {showModal && (
         <Modal title="Add BugHerd Site" subtitle="Site Management" onClose={() => setShowModal(false)} width={480}>

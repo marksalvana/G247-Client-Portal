@@ -23,6 +23,13 @@ async function bugherdGet(path: string) {
   return res.json()
 }
 
+export type BugHerdProject = { id: number; name: string; organization?: { name?: string } }
+
+export async function listAccessibleProjects(): Promise<BugHerdProject[]> {
+  const json = await bugherdGet(`/projects.json`)
+  return json?.projects ?? []
+}
+
 export type BugHerdColumn = { id: number; name: string; position?: number }
 export type BugHerdTask = {
   id: number
