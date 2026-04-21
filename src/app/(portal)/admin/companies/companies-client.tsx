@@ -17,32 +17,79 @@ export function CompaniesClient({ companies, pms, companyPms }: {
 }) {
   const router = useRouter()
   const [local, setLocal] = useState(companies)
+  const [localCompanyPms, setLocalCompanyPms] = useState(companyPms)
   const [selected, setSelected] = useState<string | null>(null)
   const [showModal, setShowModal] = useState(false)
   const [editing, setEditing] = useState<any>(null)
-  const [form, setForm] = useState({ name: '', industry: '', monday_board_id: '' })
+  const [form, setForm] = useState({ name: '', industry: '', monday_board_id: '', pm_id: '' })
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const selectedCompany = selected ? local.find(c => c.id === selected) : null
-  const getPMs = (companyId: string) => companyPms.filter(cp => cp.company_id === companyId).map(cp => pms.find(p => p.id === cp.user_id)).filter(Boolean)
+  const getPMs = (companyId: string) => localCompanyPms.filter(cp => cp.company_id === companyId).map(cp => pms.find(p => p.id === cp.user_id)).filter(Boolean)
 
-  const openAdd = () => { setForm({ name: '', industry: '', monday_board_id: '' }); setEditing(null); setShowModal(true) }
-  const openEdit = (c: any) => { setForm({ name: c.name, industry: c.industry, monday_board_id: c.monday_board_id ?? '' }); setEditing(c); setShowModal(true) }
+  const openAdd = () => {
+    setForm({ name: '', industry: '', monday_board_id: '', pm_id: '' })
+    setEditing(null); setError(null); setShowModal(true)
+  }
+  const openEdit = (c: any) => {
+    const currentPm = localCompanyPms.find(cp => cp.company_id === c.id)?.user_id ?? ''
+    setForm({ name: c.name, industry: c.industry, monday_board_id: c.monday_board_id ?? '', pm_id: currentPm })
+    setEditing(c); setError(null); setShowModal(true)
+  }
 
   const handleSave = async () => {
     if (!form.name.trim()) return
-    setLoading(true)
+    setLoading(true); setError(null)
     const supabase = createClient()
 
-    if (editing) {
-      const { data } = await supabase.from('companies').update({ name: form.name, industry: form.industry, monday_board_id: form.monday_board_id || null }).eq('id', editing.id).select().single()
-      if (data) setLocal(local.map(c => c.id === editing.id ? { ...c, ...data } : c))
-    } else {
-      const { data } = await supabase.from('companies').insert({ ...form, logo: getInitials(form.name), monday_board_id: form.monday_board_id || null }).select().single()
-      if (data) setLocal([...local, { ...data, sites: [] }])
+    try {
+      let companyId: string
+      if (editing) {
+        const { data, error } = await supabase
+          .from('companies')
+          .update({ name: form.name, industry: form.industry, monday_board_id: form.monday_board_id || null })
+          .eq('id', editing.id).select().single()
+        if (error) throw error
+        companyId = editing.id
+        if (data) setLocal(local.map(c => c.id === editing.id ? { ...c, ...data } : c))
+      } else {
+        const { data, error } = await supabase
+          .from('companies')
+          .insert({ name: form.name, industry: form.industry, logo: getInitials(form.name), monday_board_id: form.monday_board_id || null })
+          .select().single()
+        if (error) throw error
+        companyId = data.id
+        setLocal([...local, { ...data, sites: [] }])
+      }
+
+      // Replace PM assignment for this company (0 or 1 row in company_pms)
+      const { error: delErr } = await supabase.from('company_pms').delete().eq('company_id', companyId)
+      if (delErr) throw delErr
+
+      if (form.pm_id) {
+        const { error: insErr } = await supabase.from('company_pms').insert({ company_id: companyId, user_id: form.pm_id })
+        if (insErr) throw insErr
+      }
+      setLocalCompanyPms([
+        ...localCompanyPms.filter(cp => cp.company_id !== companyId),
+        ...(form.pm_id ? [{ company_id: companyId, user_id: form.pm_id }] : []),
+      ])
+
+      // Cascade the PM to every project under this company so the PM owns the boards.
+      const { error: projErr } = await supabase
+        .from('projects')
+        .update({ pm_id: form.pm_id || null })
+        .eq('company_id', companyId)
+      if (projErr) throw projErr
+
+      setShowModal(false)
+      router.refresh()
+    } catch (e: any) {
+      setError(e.message ?? 'Failed to save company')
+    } finally {
+      setLoading(false)
     }
-    setShowModal(false)
-    setLoading(false)
   }
 
   const toggleStatus = async (id: string, current: string) => {
@@ -144,6 +191,16 @@ export function CompaniesClient({ companies, pms, companyPms }: {
             <Field label="Company Name" required><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Acme Corporation" /></Field>
             <Field label="Industry"><Input value={form.industry} onChange={e => setForm({ ...form, industry: e.target.value })} placeholder="FMCG, Health & Wellness…" /></Field>
             <Field label="Monday.com Board ID"><Input value={form.monday_board_id} onChange={e => setForm({ ...form, monday_board_id: e.target.value })} placeholder="1234567890" /></Field>
+            <Field label="Project Manager">
+              <Select value={form.pm_id} onChange={e => setForm({ ...form, pm_id: e.target.value })}>
+                <option value="">Unassigned</option>
+                {pms.map(pm => (
+                  <option key={pm.id} value={pm.id}>{pm.name}</option>
+                ))}
+              </Select>
+              <div className="text-[11.5px] text-gray-400 mt-1.5">Assigned to this company and all of its Monday.com projects.</div>
+            </Field>
+            {error && <div className="text-[12.5px] text-red-600">{error}</div>}
             <div className="flex justify-end gap-2.5 pt-1">
               <Btn variant="secondary" onClick={() => setShowModal(false)}>Cancel</Btn>
               <Btn onClick={handleSave} disabled={loading}>{editing ? 'Save Changes' : 'Add Company'}</Btn>
