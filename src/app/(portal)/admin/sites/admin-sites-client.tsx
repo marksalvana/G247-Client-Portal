@@ -10,8 +10,40 @@ import { Btn, Field, Input, Select } from '@/components/ui/form'
 export function AdminSitesClient({ companies, sites }: { companies: any[]; sites: any[] }) {
   const [local, setLocal]       = useState(sites)
   const [showModal, setShowModal] = useState(false)
+  const [editing, setEditing]   = useState<any>(null)
   const [form, setForm]         = useState({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '', bugherd_project_id: '' })
   const [loading, setLoading]   = useState(false)
+  const [error, setError]       = useState<string | null>(null)
+
+  const openAdd = () => {
+    setEditing(null); setError(null)
+    setForm({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '', bugherd_project_id: '' })
+    setShowModal(true)
+  }
+
+  const openEdit = (s: any) => {
+    setEditing(s); setError(null)
+    setForm({
+      company_id:         s.company_id ?? '',
+      name:               s.name ?? '',
+      url:                s.url ?? '',
+      bugherd_url:        s.bugherd_url ?? '',
+      bugherd_key:        s.bugherd_key ?? '',
+      bugherd_project_id: s.bugherd_project_id ?? '',
+    })
+    setShowModal(true)
+  }
+
+  const handleDelete = async () => {
+    if (!editing) return
+    if (!confirm(`Delete site "${editing.name}"? This cannot be undone.`)) return
+    setLoading(true); setError(null)
+    const supabase = createClient()
+    const { error: delErr } = await supabase.from('sites').delete().eq('id', editing.id)
+    if (delErr) { setError(delErr.message); setLoading(false); return }
+    setLocal(local.filter(s => s.id !== editing.id))
+    setShowModal(false); setLoading(false)
+  }
 
   const [showDiag, setShowDiag] = useState(false)
   const [diagLoading, setDiagLoading] = useState(false)
@@ -37,22 +69,41 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
     sites: local.filter(s => s.company_id === c.id),
   })).filter(g => g.sites.length > 0)
 
-  const handleAdd = async () => {
+  const handleSave = async () => {
     if (!form.company_id || !form.name) return
-    setLoading(true)
+    setLoading(true); setError(null)
     const supabase = createClient()
-    const { data } = await supabase.from('sites').insert({
-      company_id:         form.company_id,
-      name:               form.name,
-      url:                form.url,
-      bugherd_url:        form.bugherd_url,
-      bugherd_key:        form.bugherd_key || null,
-      bugherd_project_id: form.bugherd_project_id || null,
-    }).select('*, companies(name,logo)').single()
 
-    if (data) setLocal([...local, data])
-    setShowModal(false)
-    setLoading(false)
+    try {
+      if (editing) {
+        const { data, error: upErr } = await supabase.from('sites').update({
+          company_id:         form.company_id,
+          name:               form.name,
+          url:                form.url,
+          bugherd_url:        form.bugherd_url,
+          bugherd_key:        form.bugherd_key || null,
+          bugherd_project_id: form.bugherd_project_id || null,
+        }).eq('id', editing.id).select('*, companies(name,logo)').single()
+        if (upErr) throw upErr
+        if (data) setLocal(local.map(s => s.id === editing.id ? data : s))
+      } else {
+        const { data, error: insErr } = await supabase.from('sites').insert({
+          company_id:         form.company_id,
+          name:               form.name,
+          url:                form.url,
+          bugherd_url:        form.bugherd_url,
+          bugherd_key:        form.bugherd_key || null,
+          bugherd_project_id: form.bugherd_project_id || null,
+        }).select('*, companies(name,logo)').single()
+        if (insErr) throw insErr
+        if (data) setLocal([...local, data])
+      }
+      setShowModal(false)
+    } catch (e: any) {
+      setError(e.message ?? 'Failed to save site')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -64,7 +115,7 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
         </div>
         <div className="flex gap-2">
           <Btn variant="secondary" onClick={openDiag}>Test BugHerd API</Btn>
-          <Btn onClick={() => { setForm({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '', bugherd_project_id: '' }); setShowModal(true) }}>+ Add Site</Btn>
+          <Btn onClick={openAdd}>+ Add Site</Btn>
         </div>
       </div>
 
@@ -103,7 +154,7 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
                       style={{ borderColor: '#D42020', color: '#D42020' }}>
                       Open BugHerd ↗
                     </a>
-                    <Btn size="sm" variant="secondary">Edit</Btn>
+                    <Btn size="sm" variant="secondary" onClick={() => openEdit(s)}>Edit</Btn>
                   </div>
                 </Card>
               ))}
@@ -147,7 +198,7 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
       )}
 
       {showModal && (
-        <Modal title="Add BugHerd Site" subtitle="Site Management" onClose={() => setShowModal(false)} width={480}>
+        <Modal title={editing ? 'Edit BugHerd Site' : 'Add BugHerd Site'} subtitle="Site Management" onClose={() => setShowModal(false)} width={480}>
           <div className="px-7 py-5 flex flex-col gap-3.5">
             <Field label="Client Company">
               <Select value={form.company_id} onChange={e => setForm({ ...form, company_id: e.target.value })}>
@@ -160,9 +211,15 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
             <Field label="BugHerd Project URL"><Input value={form.bugherd_url} onChange={e => setForm({ ...form, bugherd_url: e.target.value })} placeholder="https://app.bugherd.com/projects/…" /></Field>
             <Field label="BugHerd Project ID"><Input value={form.bugherd_project_id} onChange={e => setForm({ ...form, bugherd_project_id: e.target.value })} placeholder="123456" /></Field>
             <Field label="BugHerd Key (optional)"><Input value={form.bugherd_key} onChange={e => setForm({ ...form, bugherd_key: e.target.value })} placeholder="bh_xxxxx" /></Field>
-            <div className="flex justify-end gap-2.5 pt-1">
-              <Btn variant="secondary" onClick={() => setShowModal(false)}>Cancel</Btn>
-              <Btn onClick={handleAdd} disabled={loading}>Add Site</Btn>
+            {error && <div className="text-[12.5px] text-red-600">{error}</div>}
+            <div className="flex justify-between items-center gap-2.5 pt-1">
+              <div>
+                {editing && <Btn variant="danger" size="sm" onClick={handleDelete} disabled={loading}>Delete</Btn>}
+              </div>
+              <div className="flex gap-2.5">
+                <Btn variant="secondary" onClick={() => setShowModal(false)}>Cancel</Btn>
+                <Btn onClick={handleSave} disabled={loading}>{editing ? 'Save Changes' : 'Add Site'}</Btn>
+              </div>
             </div>
           </div>
         </Modal>
