@@ -79,7 +79,10 @@ export async function getSiteStats(projectId: string): Promise<SiteStats> {
     getProjectTasks(projectId),
   ])
 
-  const clientReviewCol = columns.find(c => c.name?.toLowerCase().includes('client review')) ?? null
+  const clientReviewCol = columns.find(c => {
+    const n = c.name?.toLowerCase() ?? ''
+    return n.includes('client') && (n.includes('approval') || n.includes('review'))
+  }) ?? null
 
   const byStatus: Record<string, number> = {}
   let pendingClientReview = 0
@@ -93,9 +96,12 @@ export async function getSiteStats(projectId: string): Promise<SiteStats> {
       if (t.column_id === clientReviewCol.id) pendingClientReview++
     }
   } else {
-    // Fallback 1: tasks tagged 'client review' / 'client-review'
+    // Fallback 1: tasks tagged with any "client approval" / "client review" variant
     const tagMatches = tasks.filter(t =>
-      (t.tag_names ?? []).some(tag => tag.toLowerCase().replace(/[-_]/g, ' ').includes('client review'))
+      (t.tag_names ?? []).some(tag => {
+        const n = tag.toLowerCase().replace(/[-_]/g, ' ')
+        return n.includes('client') && (n.includes('approval') || n.includes('review'))
+      })
     ).length
 
     for (const t of tasks) {

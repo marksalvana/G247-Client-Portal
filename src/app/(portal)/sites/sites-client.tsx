@@ -61,7 +61,9 @@ function SiteCard({ site }: { site: any }) {
           </div>
         </div>
         <div className="p-3 rounded-lg border" style={{ background: 'rgba(212,32,32,0.06)', borderColor: 'rgba(212,32,32,0.25)' }}>
-          <div className="text-[10.5px] font-bold uppercase tracking-wide mb-1" style={{ color: '#D42020' }}>Client review</div>
+          <div className="text-[10.5px] font-bold uppercase tracking-wide mb-1 truncate" style={{ color: '#D42020' }}>
+            {stats?.clientReviewColumn?.name ?? 'For client approval'}
+          </div>
           <div className="text-[20px] font-extrabold leading-none" style={{ color: '#D42020' }}>
             {loading ? '…' : (stats?.pendingClientReview ?? '—')}
           </div>
