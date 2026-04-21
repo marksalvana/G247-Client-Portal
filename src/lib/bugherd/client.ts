@@ -13,7 +13,13 @@ async function bugherdGet(path: string) {
     headers: { Authorization: authHeader(), Accept: 'application/json' },
     next: { revalidate: 60 },
   })
-  if (!res.ok) throw new Error(`BugHerd API ${res.status}: ${res.statusText}`)
+  if (!res.ok) {
+    const body = await res.text().catch(() => '')
+    const snippet = body.slice(0, 200)
+    const err: any = new Error(`BugHerd ${res.status} on ${path}${snippet ? `: ${snippet}` : ''}`)
+    err.status = res.status
+    throw err
+  }
   return res.json()
 }
 
@@ -24,17 +30,23 @@ export type BugHerdTask = {
   status?: string
   priority_id?: number
   column_id?: number | null
+  tag_names?: string[]
   created_at?: string
   updated_at?: string
 }
 
 export async function getProjectColumns(projectId: string): Promise<BugHerdColumn[]> {
-  const json = await bugherdGet(`/projects/${projectId}/columns.json`)
-  return json?.columns ?? []
+  // Not part of the documented v2 API — returns 422 on many accounts.
+  // We try it anyway so clients that do expose it can benefit.
+  try {
+    const json = await bugherdGet(`/projects/${projectId}/columns.json`)
+    return json?.columns ?? json?.board_columns ?? []
+  } catch {
+    return []
+  }
 }
 
 export async function getProjectTasks(projectId: string): Promise<BugHerdTask[]> {
-  // Pull every page (50 per page) until an empty page comes back.
   const all: BugHerdTask[] = []
   for (let page = 1; page <= 20; page++) {
     const json = await bugherdGet(`/projects/${projectId}/tasks.json?page=${page}`)
@@ -49,6 +61,7 @@ export async function getProjectTasks(projectId: string): Promise<BugHerdTask[]>
 export type SiteStats = {
   total: number
   pendingClientReview: number
+  pendingSource: 'column' | 'tag' | 'feedback-status'
   byStatus: Record<string, number>
   clientReviewColumn?: { id: number; name: string } | null
 }
@@ -63,15 +76,40 @@ export async function getSiteStats(projectId: string): Promise<SiteStats> {
 
   const byStatus: Record<string, number> = {}
   let pendingClientReview = 0
-  for (const t of tasks) {
-    const s = t.status ?? 'unknown'
-    byStatus[s] = (byStatus[s] ?? 0) + 1
-    if (clientReviewCol && t.column_id === clientReviewCol.id) pendingClientReview++
+  let pendingSource: SiteStats['pendingSource'] = 'feedback-status'
+
+  if (clientReviewCol) {
+    pendingSource = 'column'
+    for (const t of tasks) {
+      const s = t.status ?? 'unknown'
+      byStatus[s] = (byStatus[s] ?? 0) + 1
+      if (t.column_id === clientReviewCol.id) pendingClientReview++
+    }
+  } else {
+    // Fallback 1: tasks tagged 'client review' / 'client-review'
+    const tagMatches = tasks.filter(t =>
+      (t.tag_names ?? []).some(tag => tag.toLowerCase().replace(/[-_]/g, ' ').includes('client review'))
+    ).length
+
+    for (const t of tasks) {
+      const s = t.status ?? 'unknown'
+      byStatus[s] = (byStatus[s] ?? 0) + 1
+    }
+
+    if (tagMatches > 0) {
+      pendingSource = 'tag'
+      pendingClientReview = tagMatches
+    } else {
+      // Fallback 2: BugHerd's built-in "feedback" bucket — unactioned client reports.
+      pendingSource = 'feedback-status'
+      pendingClientReview = byStatus['feedback'] ?? 0
+    }
   }
 
   return {
     total: tasks.length,
     pendingClientReview,
+    pendingSource,
     byStatus,
     clientReviewColumn: clientReviewCol ? { id: clientReviewCol.id, name: clientReviewCol.name } : null,
   }

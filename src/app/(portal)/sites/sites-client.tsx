@@ -5,8 +5,15 @@ import { useEffect, useState } from 'react'
 type Stats = {
   total: number
   pendingClientReview: number
+  pendingSource?: 'column' | 'tag' | 'feedback-status'
   byStatus?: Record<string, number>
   clientReviewColumn?: { id: number; name: string } | null
+}
+
+const pendingSourceLabel: Record<NonNullable<Stats['pendingSource']>, string> = {
+  'column':          'custom column',
+  'tag':             'tagged "client review"',
+  'feedback-status': 'new feedback',
 }
 
 function SiteCard({ site }: { site: any }) {
@@ -58,6 +65,9 @@ function SiteCard({ site }: { site: any }) {
           <div className="text-[20px] font-extrabold leading-none" style={{ color: '#D42020' }}>
             {loading ? '…' : (stats?.pendingClientReview ?? '—')}
           </div>
+          {stats?.pendingSource && (
+            <div className="text-[9.5px] text-gray-400 mt-1 truncate">via {pendingSourceLabel[stats.pendingSource]}</div>
+          )}
         </div>
       </div>
 
