@@ -10,7 +10,7 @@ import { Btn, Field, Input, Select } from '@/components/ui/form'
 export function AdminSitesClient({ companies, sites }: { companies: any[]; sites: any[] }) {
   const [local, setLocal]       = useState(sites)
   const [showModal, setShowModal] = useState(false)
-  const [form, setForm]         = useState({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '' })
+  const [form, setForm]         = useState({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '', bugherd_project_id: '' })
   const [loading, setLoading]   = useState(false)
 
   const grouped = companies.map(c => ({
@@ -23,11 +23,12 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
     setLoading(true)
     const supabase = createClient()
     const { data } = await supabase.from('sites').insert({
-      company_id:  form.company_id,
-      name:        form.name,
-      url:         form.url,
-      bugherd_url: form.bugherd_url,
-      bugherd_key: form.bugherd_key || null,
+      company_id:         form.company_id,
+      name:               form.name,
+      url:                form.url,
+      bugherd_url:        form.bugherd_url,
+      bugherd_key:        form.bugherd_key || null,
+      bugherd_project_id: form.bugherd_project_id || null,
     }).select('*, companies(name,logo)').single()
 
     if (data) setLocal([...local, data])
@@ -42,7 +43,7 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
           <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Superadmin</div>
           <h1 className="text-2xl font-extrabold">BugHerd Sites</h1>
         </div>
-        <Btn onClick={() => { setForm({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '' }); setShowModal(true) }}>+ Add Site</Btn>
+        <Btn onClick={() => { setForm({ company_id: '', name: '', url: '', bugherd_url: '', bugherd_key: '', bugherd_project_id: '' }); setShowModal(true) }}>+ Add Site</Btn>
       </div>
 
       <div className="flex flex-col gap-6">
@@ -58,10 +59,20 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
                 <Card key={s.id} className="!p-4">
                   <div className="text-[14px] font-bold mb-1">{s.name}</div>
                   <div className="text-xs text-gray-400 mb-2.5">{s.url}</div>
-                  {s.bugherd_key && (
+                  {(s.bugherd_project_id || s.bugherd_key) && (
                     <div className="px-2.5 py-1.5 bg-[#faf9f8] rounded border border-[#e8e6e3] mb-2.5">
-                      <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-0.5">BugHerd Key</div>
-                      <div className="text-[12px] font-mono text-gray-600">{s.bugherd_key}</div>
+                      {s.bugherd_project_id && (
+                        <>
+                          <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-0.5">Project ID</div>
+                          <div className="text-[12px] font-mono text-gray-600 mb-1.5">{s.bugherd_project_id}</div>
+                        </>
+                      )}
+                      {s.bugherd_key && (
+                        <>
+                          <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-0.5">BugHerd Key</div>
+                          <div className="text-[12px] font-mono text-gray-600">{s.bugherd_key}</div>
+                        </>
+                      )}
                     </div>
                   )}
                   <div className="flex gap-2">
@@ -97,6 +108,7 @@ export function AdminSitesClient({ companies, sites }: { companies: any[]; sites
             <Field label="Site Name" required><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Main Website" /></Field>
             <Field label="Site URL"><Input value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} placeholder="https://example.com" /></Field>
             <Field label="BugHerd Project URL"><Input value={form.bugherd_url} onChange={e => setForm({ ...form, bugherd_url: e.target.value })} placeholder="https://app.bugherd.com/projects/…" /></Field>
+            <Field label="BugHerd Project ID"><Input value={form.bugherd_project_id} onChange={e => setForm({ ...form, bugherd_project_id: e.target.value })} placeholder="123456" /></Field>
             <Field label="BugHerd Key (optional)"><Input value={form.bugherd_key} onChange={e => setForm({ ...form, bugherd_key: e.target.value })} placeholder="bh_xxxxx" /></Field>
             <div className="flex justify-end gap-2.5 pt-1">
               <Btn variant="secondary" onClick={() => setShowModal(false)}>Cancel</Btn>

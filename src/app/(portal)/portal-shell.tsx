@@ -18,9 +18,10 @@ function getNavItems(profile: Profile, company: Company | null) {
 
   if (profile.role === 'pm') {
     return [
-      { id: 'dashboard', label: 'My Dashboard', icon: '⊞', href: '/dashboard' },
-      { id: 'projects',  label: 'My Projects',  icon: '◈', href: '/projects' },
-      { id: 'requests',  label: 'Requests',      icon: '⊕', href: '/requests' },
+      { id: 'dashboard', label: 'My Dashboard',  icon: '⊞', href: '/dashboard' },
+      { id: 'projects',  label: 'My Projects',   icon: '◈', href: '/projects' },
+      { id: 'sites',     label: 'BugHerd Sites', icon: '⬡', href: '/sites' },
+      { id: 'requests',  label: 'Requests',       icon: '⊕', href: '/requests' },
     ]
   }
 
