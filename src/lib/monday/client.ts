@@ -61,6 +61,7 @@ export async function getBoardWithItems(boardId: string) {
               id
               name
               state
+              board { columns { id title type } }
               column_values { id text value }
             }
           }

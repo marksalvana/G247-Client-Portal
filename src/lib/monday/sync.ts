@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { getBoardWithItems } from './client'
-import { normalizeMondayItem } from './helpers'
+import { normalizeMondayItem, normalizeMondaySubitem } from './helpers'
 
 function adminClient() {
   return createClient(
@@ -115,7 +115,7 @@ async function syncOneCompany(
     if (!parentId) continue
     for (const sub of item.subitems ?? []) {
       seenSubitemIds.push(sub.id)
-      const subNormalized = normalizeMondayItem(sub, columns, companyId)
+      const subNormalized = normalizeMondaySubitem(sub, columns)
       taskRows.push({
         project_id:        parentId,
         monday_subitem_id: sub.id,
