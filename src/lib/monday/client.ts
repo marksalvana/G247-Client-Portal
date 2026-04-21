@@ -71,6 +71,27 @@ export async function getBoardWithItems(boardId: string) {
   return data?.boards?.[0] ?? null
 }
 
+export async function getItemAssets(itemId: string) {
+  const data = await mondayQuery(`
+    query ($itemId: ID!) {
+      items(ids: [$itemId]) {
+        id
+        name
+        assets {
+          id
+          name
+          url
+          public_url
+          file_extension
+          uploaded_by { name }
+          created_at
+        }
+      }
+    }
+  `, { itemId })
+  return data?.items?.[0]?.assets ?? []
+}
+
 export async function getMyBoards() {
   const data = await mondayQuery(`
     query {
