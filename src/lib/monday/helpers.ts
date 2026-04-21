@@ -53,3 +53,10 @@ export function isAwaitingFeedback(status: string) {
   const s = status.toLowerCase()
   return s === 'awaiting feedback' || s.includes('feedback') || s.includes('stuck') || s.includes('waiting')
 }
+
+// Projects in Monday groups like "On Hold - Waiting on client/Quote approval etc."
+// are surfaced in the Approvals tab instead of the Projects tab.
+export function isOnHoldGroup(category: string | null | undefined) {
+  if (!category) return false
+  return category.toLowerCase().includes('on hold')
+}

@@ -4,10 +4,15 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/badge'
-import { Btn } from '@/components/ui/form'
+import { Btn, EmptyState } from '@/components/ui/form'
+import { ProgressBar } from '@/components/ui/progress-bar'
 import { formatDate } from '@/lib/utils'
 
-export function ApprovalsClient({ profile, approvals }: { profile: any; approvals: any[] }) {
+export function ApprovalsClient({ profile, approvals, onHoldProjects }: {
+  profile: any
+  approvals: any[]
+  onHoldProjects: any[]
+}) {
   const [local, setLocal] = useState(approvals)
 
   const update = async (id: string, status: string) => {
@@ -22,7 +27,38 @@ export function ApprovalsClient({ profile, approvals }: { profile: any; approval
         <h1 className="text-2xl font-extrabold">Approvals</h1>
       </div>
 
+      {onHoldProjects.length > 0 && (
+        <div className="mb-8">
+          <div className="text-[11px] font-bold uppercase tracking-[1.1px] text-gray-400 mb-3">On Hold — awaiting client or quote approval</div>
+          <div className="flex flex-col gap-3">
+            {onHoldProjects.map(p => (
+              <Card key={p.id}>
+                <div className="flex items-center gap-4">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2.5 mb-1">
+                      <span className="text-[15px] font-bold">{p.name}</span>
+                      <StatusBadge status={p.status} />
+                    </div>
+                    <div className="text-[12.5px] text-gray-400">
+                      {p.companies?.name ?? 'Unknown company'} · {p.category}
+                      {p.due_date && <> · Due {formatDate(p.due_date, { day: 'numeric', month: 'short', year: 'numeric' })}</>}
+                    </div>
+                  </div>
+                  <div className="w-40 flex items-center gap-3">
+                    <ProgressBar value={p.progress ?? 0} height={4} />
+                    <span className="text-[13px] font-bold w-10 text-right">{p.progress ?? 0}%</span>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col gap-3">
+        {local.length === 0 && onHoldProjects.length === 0 && (
+          <EmptyState icon="✓" message="No approvals pending" />
+        )}
         {local.map(a => (
           <Card key={a.id}>
             <div className="flex items-center gap-4">

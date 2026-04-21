@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { ProjectsClient } from './projects-client'
+import { isOnHoldGroup } from '@/lib/monday/helpers'
 
 export default async function ProjectsPage() {
   const supabase = await createClient()
@@ -25,10 +26,12 @@ export default async function ProjectsPage() {
 
   const { data: projects } = await query
 
-  const filtered = (projects ?? []).map(p => ({
-    ...p,
-    tasks: (p.tasks ?? []).filter((t: any) => t.monday_state !== 'deleted'),
-  }))
+  const filtered = (projects ?? [])
+    .filter(p => !isOnHoldGroup(p.category))
+    .map(p => ({
+      ...p,
+      tasks: (p.tasks ?? []).filter((t: any) => t.monday_state !== 'deleted'),
+    }))
 
   return <ProjectsClient profile={profile} projects={filtered} />
 }
