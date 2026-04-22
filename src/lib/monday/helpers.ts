@@ -129,8 +129,9 @@ export type FeedbackBucket = 'quote' | 'approve' | null
 export function taskFeedbackBucket(taskName: string | null | undefined): FeedbackBucket {
   if (!taskName) return null
   const n = taskName.toLowerCase()
-  if (n.includes('quote')) return 'quote'
-  if (n.includes('approve')) return 'approve'
+  // Stems so 'Quote', 'Quotation', 'Quoting' all match; same for 'Approve / Approval'.
+  if (n.includes('quot'))   return 'quote'
+  if (n.includes('approv')) return 'approve'
   return null
 }
 
