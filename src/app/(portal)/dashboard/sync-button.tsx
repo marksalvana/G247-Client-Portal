@@ -2,58 +2,79 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
 import { Btn } from '@/components/ui/form'
+
+async function syncOneCompany(companyId: string) {
+  const res = await fetch(`/api/sync/monday/${companyId}`, { method: 'POST' })
+  const raw = await res.text()
+  let parsed: any
+  try { parsed = JSON.parse(raw) } catch { parsed = null }
+  if (!res.ok) {
+    const msg = parsed?.error
+      ?? (res.status === 504 || /timeout|timed out|gateway/i.test(raw)
+            ? 'Function timeout (board too large — may need to be split)'
+            : `HTTP ${res.status}`)
+    return { ok: false as const, error: msg }
+  }
+  return { ok: true as const, stats: parsed }
+}
 
 export function SyncButton() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [tone, setTone] = useState<'ok' | 'warn' | 'err'>('ok')
 
   const handleSync = async () => {
-    setLoading(true); setMessage(null)
+    setLoading(true); setMessage(null); setProgress(null)
     try {
-      const res = await fetch('/api/sync/monday', { method: 'POST' })
-      const raw = await res.text()
-      let json: any
-      try {
-        json = JSON.parse(raw)
-      } catch {
-        setTone('err')
-        if (res.status === 504 || /timeout|timed out|gateway/i.test(raw)) {
-          setMessage('Sync hit the 60s function timeout — one or more boards are too large for a single request. Try again, or split companies across multiple syncs.')
-        } else {
-          setMessage(`Sync failed (HTTP ${res.status}). Check Vercel logs for details.`)
-        }
-        return
-      }
-      if (!res.ok) {
-        setTone('err')
-        setMessage(json.error ?? 'Sync failed')
-        return
-      }
+      const supabase = createClient()
+      const { data: companies, error: listErr } = await supabase
+        .from('companies')
+        .select('id, name')
+        .not('monday_board_id', 'is', null)
 
-      const { companies_synced = 0, companies_linked = 0, projects_upserted = 0, errors = [], boards = [] } = json
-      console.log('[sync-monday]', json)
-
-      if (companies_linked === 0) {
+      if (listErr) { setTone('err'); setMessage(listErr.message); return }
+      const list = companies ?? []
+      if (list.length === 0) {
         setTone('warn')
         setMessage('No companies have a Monday board linked. Assign monday_board_id on a company first.')
-      } else if (errors.length > 0) {
+        return
+      }
+
+      setProgress({ done: 0, total: list.length })
+
+      // Fan out from the browser: each company call is its own request so
+      // each gets Vercel's full 60s budget in isolation.
+      let done = 0
+      const results = await Promise.all(list.map(async (c) => {
+        const r = await syncOneCompany(c.id)
+        done += 1
+        setProgress({ done, total: list.length })
+        return { company: c, ...r }
+      }))
+
+      const failures = results.filter(r => !r.ok) as { company: any; ok: false; error: string }[]
+      const successes = results.filter(r => r.ok) as { company: any; ok: true; stats: any }[]
+      const projectsTotal = successes.reduce((n, r) => n + (r.stats?.projects_upserted ?? 0), 0)
+      const innerErrors = successes.flatMap(r => r.stats?.errors ?? [])
+
+      console.log('[sync-monday] results', results)
+
+      if (failures.length > 0) {
         setTone('err')
-        console.error('Sync errors:', errors)
-        setMessage(`Sync returned ${errors.length} error${errors.length === 1 ? '' : 's'} — ${errors[0].message} (see console)`)
-      } else if (projects_upserted === 0) {
+        setMessage(`${failures.length} of ${list.length} companies failed. First: ${failures[0].company.name} — ${failures[0].error}`)
+      } else if (innerErrors.length > 0) {
+        setTone('err')
+        setMessage(`Synced ${projectsTotal} projects with ${innerErrors.length} error${innerErrors.length === 1 ? '' : 's'}: ${innerErrors[0].message}`)
+      } else if (projectsTotal === 0) {
         setTone('warn')
-        const notFound = boards.filter((b: any) => !b.board_found)
-        if (notFound.length > 0) {
-          setMessage(`Monday returned no board for id(s): ${notFound.map((b: any) => b.board_id).join(', ')}. Check the token has access or the id is correct.`)
-        } else {
-          setMessage(`Boards found but empty: ${boards.map((b: any) => `${b.board_id} (${b.items_seen} items)`).join(', ')}.`)
-        }
+        setMessage('All companies synced but no projects returned. Check the Monday board IDs and token access.')
       } else {
         setTone('ok')
-        setMessage(`Synced ${projects_upserted} projects across ${companies_synced} ${companies_synced === 1 ? 'company' : 'companies'}`)
+        setMessage(`Synced ${projectsTotal} projects across ${successes.length} ${successes.length === 1 ? 'company' : 'companies'}`)
         router.refresh()
       }
     } catch (e: any) {
@@ -61,7 +82,8 @@ export function SyncButton() {
       setMessage(e.message ?? 'Sync failed')
     } finally {
       setLoading(false)
-      setTimeout(() => setMessage(null), 10000)
+      setProgress(null)
+      setTimeout(() => setMessage(null), 15000)
     }
   }
 
@@ -71,7 +93,9 @@ export function SyncButton() {
     <div className="flex items-center gap-3">
       {message && <span className={`text-[12.5px] ${color} max-w-[520px]`}>{message}</span>}
       <Btn size="sm" onClick={handleSync} disabled={loading}>
-        {loading ? 'Syncing…' : 'Sync Monday'}
+        {loading
+          ? (progress ? `Syncing ${progress.done}/${progress.total}…` : 'Syncing…')
+          : 'Sync Monday'}
       </Btn>
     </div>
   )
