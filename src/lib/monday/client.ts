@@ -42,34 +42,64 @@ export async function getBoardItems(boardId: string) {
   return data?.boards?.[0] ?? null
 }
 
+const ITEM_FRAGMENT = `
+  id
+  name
+  state
+  group { id title color }
+  column_values { id text value }
+  subitems {
+    id
+    name
+    state
+    board { columns { id title type } }
+    column_values { id text value }
+  }
+`
+
 export async function getBoardWithItems(boardId: string) {
-  const data = await mondayQuery(`
+  // First page: pull board metadata + first chunk of items.
+  const firstPage = await mondayQuery(`
     query ($boardId: ID!) {
       boards(ids: [$boardId]) {
         id
         name
         columns { id title type }
         groups { id title color }
-        items_page(limit: 100) {
-          items {
-            id
-            name
-            state
-            group { id title color }
-            column_values { id text value }
-            subitems {
-              id
-              name
-              state
-              board { columns { id title type } }
-              column_values { id text value }
-            }
-          }
+        items_page(limit: 500) {
+          cursor
+          items { ${ITEM_FRAGMENT} }
         }
       }
     }
   `, { boardId })
-  return data?.boards?.[0] ?? null
+
+  const board = firstPage?.boards?.[0]
+  if (!board) return null
+
+  const items = [...(board.items_page?.items ?? [])]
+  let cursor: string | null = board.items_page?.cursor ?? null
+
+  // Walk subsequent pages until Monday stops returning a cursor. Hard cap
+  // at 50 pages (25k items) as a safety belt against a runaway cursor loop.
+  for (let guard = 0; cursor && guard < 50; guard++) {
+    const next = await mondayQuery(`
+      query ($cursor: String!) {
+        next_items_page(limit: 500, cursor: $cursor) {
+          cursor
+          items { ${ITEM_FRAGMENT} }
+        }
+      }
+    `, { cursor })
+
+    items.push(...(next?.next_items_page?.items ?? []))
+    cursor = next?.next_items_page?.cursor ?? null
+  }
+
+  return {
+    ...board,
+    items_page: { items },
+  }
 }
 
 export async function getItemAssets(itemId: string) {
