@@ -13,7 +13,7 @@ export default async function ProjectsPage() {
 
   let query = supabase
     .from('projects')
-    .select('*, companies(name,logo), profiles:pm_id(name,avatar_initials), tasks(id,name,status,due_date,assignee_id,monday_state,task_comments(id,text,created_at,profiles:user_id(name,avatar_initials)))')
+    .select('*, companies(name,logo), profiles:pm_id(name,avatar_initials), tasks(id,name,status,due_date,assignee_id,monday_state,sort_order,created_at,task_comments(id,text,created_at,profiles:user_id(name,avatar_initials)))')
     .neq('monday_state', 'deleted')
     .order('created_at', { ascending: false })
 

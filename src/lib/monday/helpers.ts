@@ -106,3 +106,35 @@ export function isOnHoldGroup(category: string | null | undefined) {
   if (!category) return false
   return category.toLowerCase().includes('on hold')
 }
+
+// The "current" subitem of a project is the first non-completed, non-deleted task.
+// Used by the client dashboard summary cards to classify a project by the subitem
+// it is currently waiting on.
+export function getCurrentTask(tasks: any[] | null | undefined) {
+  if (!Array.isArray(tasks)) return null
+  const active = tasks
+    .filter((t: any) => t?.monday_state !== 'deleted' && !isCompleted(t?.status ?? ''))
+    .sort((a: any, b: any) => {
+      const sa = a.sort_order ?? 0, sb = b.sort_order ?? 0
+      if (sa !== sb) return sa - sb
+      const ca = a.created_at ? new Date(a.created_at).getTime() : 0
+      const cb = b.created_at ? new Date(b.created_at).getTime() : 0
+      return ca - cb
+    })
+  return active[0] ?? null
+}
+
+export type FeedbackBucket = 'quote' | 'approve' | null
+
+export function taskFeedbackBucket(taskName: string | null | undefined): FeedbackBucket {
+  if (!taskName) return null
+  const n = taskName.toLowerCase()
+  if (n.includes('quote')) return 'quote'
+  if (n.includes('approve')) return 'approve'
+  return null
+}
+
+export function projectFeedbackBucket(project: any): FeedbackBucket {
+  const current = getCurrentTask(project?.tasks)
+  return taskFeedbackBucket(current?.name)
+}

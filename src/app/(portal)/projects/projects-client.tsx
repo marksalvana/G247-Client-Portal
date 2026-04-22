@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/card'
 import { StatusBadge, PriorityTag } from '@/components/ui/badge'
@@ -9,7 +9,7 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { Btn } from '@/components/ui/form'
 import { Avatar } from '@/components/ui/avatar'
 import { formatDate } from '@/lib/utils'
-import { isCompleted } from '@/lib/monday/helpers'
+import { isCompleted, projectFeedbackBucket } from '@/lib/monday/helpers'
 
 const FILTERS: { label: string; match: (status: string) => boolean }[] = [
   { label: 'All',         match: () => true },
@@ -17,16 +17,31 @@ const FILTERS: { label: string; match: (status: string) => boolean }[] = [
   { label: 'Completed',   match: (s) => isCompleted(s) },
 ]
 
+const FEEDBACK_FILTER_LABEL: Record<string, string> = {
+  quote:   'Waiting on quote approval',
+  approve: 'Waiting on your approval',
+  all:     'Needs your feedback',
+}
+
 export function ProjectsClient({ profile, projects }: { profile: any; projects: any[] }) {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const feedbackParam = searchParams.get('feedback') // 'quote' | 'approve' | 'all' | null
   const [filter, setFilter]   = useState('All')
   const [selected, setSelected] = useState<string | null>(null)
   const [newComment, setNewComment] = useState('')
   const [localProjects, setLocalProjects] = useState(projects)
 
   const activeFilter = FILTERS.find(f => f.label === filter) ?? FILTERS[0]
-  const filtered = localProjects.filter(p => activeFilter.match(p.status ?? ''))
+  let filtered = localProjects.filter(p => activeFilter.match(p.status ?? ''))
+  if (feedbackParam === 'quote' || feedbackParam === 'approve') {
+    filtered = filtered.filter(p => projectFeedbackBucket(p) === feedbackParam)
+  } else if (feedbackParam === 'all') {
+    filtered = filtered.filter(p => projectFeedbackBucket(p) !== null)
+  }
   const selectedProject = selected ? localProjects.find(p => p.id === selected) : null
+
+  const clearFeedbackFilter = () => router.push('/projects')
 
   const addComment = async (taskId: string) => {
     if (!newComment.trim()) return
@@ -81,6 +96,17 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
             </button>
           ))}
         </div>
+        {feedbackParam && FEEDBACK_FILTER_LABEL[feedbackParam] && (
+          <div className="flex items-center gap-2 mb-4 px-3.5 py-2 rounded-lg border-[1.5px]" style={{ borderColor: '#D42020', background: 'rgba(212,32,32,0.05)' }}>
+            <span className="text-[12.5px] font-semibold" style={{ color: '#D42020' }}>
+              Filter: {FEEDBACK_FILTER_LABEL[feedbackParam]}
+            </span>
+            <span className="text-[12px] text-gray-400">· {filtered.length} project{filtered.length === 1 ? '' : 's'}</span>
+            <button onClick={clearFeedbackFilter} className="ml-auto text-[12px] font-semibold text-gray-500 hover:text-[#D42020] cursor-pointer">
+              Clear ✕
+            </button>
+          </div>
+        )}
         <div className="flex flex-col gap-2.5">
           {filtered.map(p => (
             <Card key={p.id} onClick={() => setSelected(selected === p.id ? null : p.id)}

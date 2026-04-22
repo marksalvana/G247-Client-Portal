@@ -8,7 +8,7 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { Btn } from '@/components/ui/form'
 import { NewRequestModal } from '../requests/new-request-modal'
 import { formatDate, formatCurrency } from '@/lib/utils'
-import { isCompleted, isAwaitingFeedback } from '@/lib/monday/helpers'
+import { isCompleted, isAwaitingFeedback, projectFeedbackBucket } from '@/lib/monday/helpers'
 
 export function ClientDashboard({ profile, company, projects, quotes, approvals }: {
   profile: any
@@ -21,10 +21,15 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
   const pendingQuotes    = quotes.filter(q => q.status === 'Awaiting Approval')
   const pendingApprovals = approvals.filter(a => a.status === 'Pending')
   const activeProjects   = projects.filter(p => !isCompleted(p.status))
-  const awaitingFeedback = projects.filter(p => isAwaitingFeedback(p.status))
+
+  // Classify each active project by the subitem it's currently waiting on.
+  const projectsAtQuote   = activeProjects.filter(p => projectFeedbackBucket(p) === 'quote')
+  const projectsAtApprove = activeProjects.filter(p => projectFeedbackBucket(p) === 'approve')
+  const needsFeedbackCount = projectsAtQuote.length + projectsAtApprove.length
 
   const [todos, setTodos] = useState([
-    ...awaitingFeedback.map(p => ({ id: `proj-${p.id}`, text: `Feedback required: ${p.name}`, priority: 'High', done: false })),
+    ...projectsAtApprove.slice(0, 2).map(p => ({ id: `proj-appr-${p.id}`, text: `Approve: ${p.name}`, priority: 'High', done: false })),
+    ...projectsAtQuote.slice(0, 2).map(p => ({ id: `proj-quote-${p.id}`, text: `Review quote: ${p.name}`, priority: 'High', done: false })),
     ...pendingApprovals.slice(0, 2).map(a => ({ id: `appr-${a.id}`, text: `Approve: ${a.title}`, priority: 'High', done: false })),
     ...pendingQuotes.slice(0, 1).map(q => ({ id: `quote-${q.id}`, text: `Review quote: ${q.title}`, priority: 'Medium', done: false })),
   ])
@@ -45,10 +50,18 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
       </div>
 
       <div className="grid grid-cols-4 gap-3.5 mb-7">
-        <StatCard label="Active Projects"     value={activeProjects.length}   sub="in production"     color="#2563eb" icon="◈" />
-        <StatCard label="Needs Your Feedback" value={awaitingFeedback.length} sub="action required"   color="#c97a10" icon="◷" />
-        <StatCard label="Quotes Pending"      value={pendingQuotes.length}    sub="awaiting approval" color="#D42020" icon="◎" />
-        <StatCard label="Items to Approve"    value={pendingApprovals.length} sub="review required"   color="#7c3aed" icon="◉" />
+        <Link href="/projects" className="no-underline">
+          <StatCard label="Active Projects"     value={activeProjects.length}     sub="in production"     color="#2563eb" icon="◈" />
+        </Link>
+        <Link href="/projects?feedback=all" className="no-underline">
+          <StatCard label="Needs Your Feedback" value={needsFeedbackCount}         sub="action required"   color="#c97a10" icon="◷" />
+        </Link>
+        <Link href="/projects?feedback=quote" className="no-underline">
+          <StatCard label="Quotes Pending"      value={projectsAtQuote.length}     sub="awaiting approval" color="#D42020" icon="◎" />
+        </Link>
+        <Link href="/projects?feedback=approve" className="no-underline">
+          <StatCard label="Items to Approve"    value={projectsAtApprove.length}   sub="review required"   color="#7c3aed" icon="◉" />
+        </Link>
       </div>
 
       <div className="grid grid-cols-[1fr_340px] gap-5">

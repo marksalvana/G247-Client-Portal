@@ -43,7 +43,7 @@ export default async function DashboardPage() {
 
   const [{ data: projects }, { data: quotes }, { data: approvals }, { data: company }] = await Promise.all([
     supabase.from('projects')
-      .select('*, tasks(status)')
+      .select('*, tasks(id, name, status, monday_state, sort_order, created_at)')
       .eq('company_id', profile.company_id)
       .neq('monday_state', 'deleted')
       .order('created_at', { ascending: false }),

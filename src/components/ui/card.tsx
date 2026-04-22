@@ -19,15 +19,16 @@ export function Card({ children, className, onClick }: {
   )
 }
 
-export function StatCard({ label, value, sub, color, icon }: {
+export function StatCard({ label, value, sub, color, icon, onClick }: {
   label: string
   value: number | string
   sub?: string
   color: string
   icon?: string
+  onClick?: () => void
 }) {
   return (
-    <Card className="relative overflow-hidden">
+    <Card className="relative overflow-hidden" onClick={onClick}>
       <div className="absolute -top-2 -right-2 text-[52px] opacity-[0.05]" style={{ color }}>{icon}</div>
       <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">{label}</div>
       <div className="text-[34px] font-extrabold leading-none" style={{ color }}>{value}</div>

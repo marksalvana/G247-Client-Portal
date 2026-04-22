@@ -33,13 +33,42 @@ export function UsersClient({ users, companies }: { users: any[]; companies: any
   const [local, setLocal]       = useState(users)
   const [filter, setFilter]     = useState('all')
   const [showModal, setShowModal] = useState(false)
+  const [editing, setEditing]   = useState<any>(null)
   const [form, setForm]         = useState({ name: '', email: '', password: '', role: 'client_user', company_id: '' })
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState('')
 
   const filtered = filter === 'all' ? local : local.filter(u => u.role === filter)
 
-  const handleAdd = async () => {
+  const openAdd = () => {
+    setEditing(null); setError('')
+    setForm({ name: '', email: '', password: '', role: 'client_user', company_id: '' })
+    setShowModal(true)
+  }
+
+  const openEdit = (u: any) => {
+    setEditing(u); setError('')
+    setForm({ name: u.name ?? '', email: u.email ?? '', password: '', role: u.role ?? 'client_user', company_id: u.company_id ?? '' })
+    setShowModal(true)
+  }
+
+  const handleSave = async () => {
+    if (editing) {
+      setError(''); setLoading(true)
+      const payload: any = { name: form.name, role: form.role, company_id: form.company_id || null }
+      if (form.password) payload.password = form.password
+      const res = await fetch(`/api/admin/users/${editing.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (!res.ok) { setError(json.error ?? 'Failed to update user.'); setLoading(false); return }
+      setLocal(local.map(u => u.id === editing.id ? { ...u, ...json.user, avatar_initials: getInitials(json.user.name ?? form.name) } : u))
+      setShowModal(false); setLoading(false)
+      return
+    }
+
     if (!form.name || !form.email || !form.password) return
     setError(''); setLoading(true)
 
@@ -69,6 +98,17 @@ export function UsersClient({ users, companies }: { users: any[]; companies: any
     setLoading(false)
   }
 
+  const handleDelete = async () => {
+    if (!editing) return
+    if (!confirm(`Delete ${editing.name}? This removes their login and cannot be undone.`)) return
+    setError(''); setLoading(true)
+    const res = await fetch(`/api/admin/users/${editing.id}`, { method: 'DELETE' })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) { setError(json.error ?? 'Failed to delete user.'); setLoading(false); return }
+    setLocal(local.filter(u => u.id !== editing.id))
+    setShowModal(false); setLoading(false)
+  }
+
   return (
     <div className="p-9 overflow-y-auto h-full">
       <div className="flex items-center justify-between mb-6">
@@ -76,7 +116,7 @@ export function UsersClient({ users, companies }: { users: any[]; companies: any
           <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Superadmin</div>
           <h1 className="text-2xl font-extrabold">Users</h1>
         </div>
-        <Btn onClick={() => { setForm({ name: '', email: '', password: '', role: 'client_user', company_id: '' }); setShowModal(true) }}>+ Add User</Btn>
+        <Btn onClick={openAdd}>+ Add User</Btn>
       </div>
 
       <div className="flex gap-2 mb-5 flex-wrap">
@@ -118,7 +158,7 @@ export function UsersClient({ users, companies }: { users: any[]; companies: any
                     </span>
                   </td>
                   <td className="px-4 py-3 text-[13px] text-gray-400">{co?.name ?? '—'}</td>
-                  <td className="px-4 py-3"><Btn size="sm" variant="secondary">Edit</Btn></td>
+                  <td className="px-4 py-3"><Btn size="sm" variant="secondary" onClick={() => openEdit(u)}>Edit</Btn></td>
                 </tr>
               )
             })}
@@ -127,11 +167,15 @@ export function UsersClient({ users, companies }: { users: any[]; companies: any
       </Card>
 
       {showModal && (
-        <Modal title="Add User" subtitle="User Management" onClose={() => setShowModal(false)} width={460}>
+        <Modal title={editing ? 'Edit User' : 'Add User'} subtitle="User Management" onClose={() => setShowModal(false)} width={460}>
           <div className="px-7 py-5 flex flex-col gap-3.5">
             <Field label="Full Name" required><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Jane Smith" /></Field>
-            <Field label="Email" required><Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="jane@company.com" /></Field>
-            <Field label="Password" required><Input type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="Temporary password" /></Field>
+            <Field label="Email" required>
+              <Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="jane@company.com" disabled={!!editing} />
+            </Field>
+            <Field label={editing ? 'New Password (leave blank to keep current)' : 'Password'} required={!editing}>
+              <Input type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder={editing ? 'Only fill to reset' : 'Temporary password'} />
+            </Field>
             <Field label="Role">
               <Select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
                 <option value="superadmin">Super Admin</option>
@@ -149,9 +193,14 @@ export function UsersClient({ users, companies }: { users: any[]; companies: any
               </Field>
             )}
             {error && <div className="text-[13px] text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</div>}
-            <div className="flex justify-end gap-2.5 pt-1">
-              <Btn variant="secondary" onClick={() => setShowModal(false)}>Cancel</Btn>
-              <Btn onClick={handleAdd} disabled={loading}>Add User</Btn>
+            <div className="flex justify-between items-center gap-2.5 pt-1">
+              <div>
+                {editing && <Btn variant="danger" size="sm" onClick={handleDelete} disabled={loading}>Delete</Btn>}
+              </div>
+              <div className="flex gap-2.5">
+                <Btn variant="secondary" onClick={() => setShowModal(false)}>Cancel</Btn>
+                <Btn onClick={handleSave} disabled={loading}>{editing ? 'Save Changes' : 'Add User'}</Btn>
+              </div>
             </div>
           </div>
         </Modal>
