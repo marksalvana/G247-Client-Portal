@@ -76,8 +76,10 @@ export function normalizeMondayItem(item: any, columns: any[], companyId?: strin
 }
 
 // Normalize a single subitem (used by sync which reaches into subitems directly).
-export function normalizeMondaySubitem(sub: any, parentColumns: any[]) {
-  const cols = subitemColumns(sub, parentColumns)
+// `subCols` should be the subitem board's columns when available; falling back
+// to the parent board's columns (correctness degrades, but sync doesn't crash).
+export function normalizeMondaySubitem(sub: any, parentColumns: any[], subCols?: any[]) {
+  const cols = (subCols && subCols.length > 0) ? subCols : subitemColumns(sub, parentColumns)
   const checked = extractCompletedCheckbox(sub, cols)
   const rawStatus = extractColumnValue(sub, cols, 'color') ?? ''
   const dueDate = extractColumnValue(sub, cols, 'date')

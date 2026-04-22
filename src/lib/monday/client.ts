@@ -52,10 +52,41 @@ const ITEM_FRAGMENT = `
     id
     name
     state
-    board { columns { id title type } }
     column_values { id text value }
   }
 `
+
+// The subitem board's columns — used to resolve subitem statuses/checkboxes
+// against the right column IDs. Derived from the parent board's subtasks
+// column settings (boardIds: [subitemBoardId]).
+export async function getSubitemBoardColumns(parentBoardId: string) {
+  const head = await mondayQuery(`
+    query ($boardId: ID!) {
+      boards(ids: [$boardId]) {
+        columns { id type settings_str }
+      }
+    }
+  `, { boardId: parentBoardId })
+  const cols = head?.boards?.[0]?.columns ?? []
+  const subtasks = cols.find((c: any) => c.type === 'subtasks')
+  if (!subtasks) return []
+  let subitemBoardId: string | null = null
+  try {
+    const settings = JSON.parse(subtasks.settings_str ?? '{}')
+    subitemBoardId = (settings.boardIds ?? settings.board_ids ?? [])[0] ?? null
+  } catch {
+    return []
+  }
+  if (!subitemBoardId) return []
+  const data = await mondayQuery(`
+    query ($boardId: ID!) {
+      boards(ids: [$boardId]) {
+        columns { id title type }
+      }
+    }
+  `, { boardId: subitemBoardId })
+  return data?.boards?.[0]?.columns ?? []
+}
 
 // Fetches only board metadata (columns, groups) without any items.
 // Used by paged sync to rehydrate column definitions on subsequent pages

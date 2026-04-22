@@ -21,8 +21,8 @@ async function syncOneCompany(
   let tasksTotal = 0
   const allErrors: { company_id: string; message: string }[] = []
 
-  // Hard safety cap: 50 pages × 200 items = 10k items per company.
-  for (let guard = 0; guard < 50; guard++) {
+  // Hard safety cap: 200 pages × 50 items = 10k items per company.
+  for (let guard = 0; guard < 200; guard++) {
     const url = cursor
       ? `/api/sync/monday/${companyId}/page?cursor=${encodeURIComponent(cursor)}`
       : `/api/sync/monday/${companyId}/page`

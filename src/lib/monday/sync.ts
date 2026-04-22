@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { getBoardWithItems, getBoardFirstPage, getBoardItemsPage, getBoardMetadata } from './client'
+import { getBoardWithItems, getBoardFirstPage, getBoardItemsPage, getBoardMetadata, getSubitemBoardColumns } from './client'
 import { normalizeMondayItem, normalizeMondaySubitem } from './helpers'
 
 function adminClient() {
@@ -102,11 +102,15 @@ export async function syncCompanyPage(companyId: string, cursor: string | null):
   // status is looked up against whatever columns came back with the items
   // (Monday includes enough in column_values for our extractors).
   let columns: any[] = []
+  let subColumns: any[] = []
   let items: any[] = []
   let nextCursor: string | null = null
 
   if (!cursor) {
-    const board = await getBoardFirstPage(company.monday_board_id)
+    const [board, subCols] = await Promise.all([
+      getBoardFirstPage(company.monday_board_id, 50),
+      getSubitemBoardColumns(company.monday_board_id).catch(() => []),
+    ])
     if (!board) {
       // Board not found / no access. Treat as done so the caller stops.
       result.done = true
@@ -114,24 +118,27 @@ export async function syncCompanyPage(companyId: string, cursor: string | null):
     }
     result.board_found = true
     columns = board.columns ?? []
+    subColumns = subCols
     items = board.items_page?.items ?? []
     nextCursor = board.items_page?.cursor ?? null
   } else {
     result.board_found = true
-    const [page, meta] = await Promise.all([
-      getBoardItemsPage(cursor),
+    const [page, meta, subCols] = await Promise.all([
+      getBoardItemsPage(cursor, 50),
       getBoardMetadata(company.monday_board_id),
+      getSubitemBoardColumns(company.monday_board_id).catch(() => []),
     ])
     items = page?.items ?? []
     nextCursor = page?.cursor ?? null
     columns = meta?.columns ?? []
+    subColumns = subCols
   }
 
   result.items_processed = items.length
   result.subitems_processed = items.reduce((n: number, it: any) => n + (it.subitems?.length ?? 0), 0)
 
   if (items.length > 0) {
-    await upsertPage(supabase, companyId, columns, items, result)
+    await upsertPage(supabase, companyId, columns, subColumns, items, result)
   }
 
   result.cursor = nextCursor
@@ -143,6 +150,7 @@ async function upsertPage(
   supabase: ReturnType<typeof adminClient>,
   companyId: string,
   columns: any[],
+  subColumns: any[],
   items: any[],
   result: PageResult,
 ) {
@@ -182,7 +190,7 @@ async function upsertPage(
     const parentId = projectIdByMondayId.get(item.id)
     if (!parentId) continue
     for (const sub of item.subitems ?? []) {
-      const subNormalized = normalizeMondaySubitem(sub, columns)
+      const subNormalized = normalizeMondaySubitem(sub, columns, subColumns)
       taskRows.push({
         project_id:        parentId,
         monday_subitem_id: sub.id,
