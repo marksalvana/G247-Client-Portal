@@ -5,19 +5,56 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Btn } from '@/components/ui/form'
 
-async function syncOneCompany(companyId: string) {
-  const res = await fetch(`/api/sync/monday/${companyId}`, { method: 'POST' })
-  const raw = await res.text()
-  let parsed: any
-  try { parsed = JSON.parse(raw) } catch { parsed = null }
-  if (!res.ok) {
-    const msg = parsed?.error
-      ?? (res.status === 504 || /timeout|timed out|gateway/i.test(raw)
-            ? 'Function timeout (board too large — may need to be split)'
-            : `HTTP ${res.status}`)
-    return { ok: false as const, error: msg }
+type PageStats = {
+  items_processed: number
+  projects_upserted: number
+  tasks_upserted: number
+  errors: { company_id: string; message: string }[]
+}
+
+async function syncOneCompany(
+  companyId: string,
+  onPage: (stats: PageStats & { cursor: string | null; done: boolean }) => void,
+) {
+  let cursor: string | null = null
+  let projectsTotal = 0
+  let tasksTotal = 0
+  const allErrors: { company_id: string; message: string }[] = []
+
+  // Hard safety cap: 50 pages × 200 items = 10k items per company.
+  for (let guard = 0; guard < 50; guard++) {
+    const url = cursor
+      ? `/api/sync/monday/${companyId}/page?cursor=${encodeURIComponent(cursor)}`
+      : `/api/sync/monday/${companyId}/page`
+    const res = await fetch(url, { method: 'POST' })
+    const raw = await res.text()
+    let parsed: any
+    try { parsed = JSON.parse(raw) } catch { parsed = null }
+    if (!res.ok) {
+      const msg = parsed?.error
+        ?? (res.status === 504 || /timeout|timed out|gateway/i.test(raw)
+              ? 'Function timeout (page too large — reduce page size)'
+              : `HTTP ${res.status}`)
+      return { ok: false as const, error: msg, projects_upserted: projectsTotal, tasks_upserted: tasksTotal, errors: allErrors }
+    }
+
+    projectsTotal += parsed.projects_upserted ?? 0
+    tasksTotal    += parsed.tasks_upserted ?? 0
+    if (Array.isArray(parsed.errors)) allErrors.push(...parsed.errors)
+    onPage({
+      items_processed:   parsed.items_processed ?? 0,
+      projects_upserted: parsed.projects_upserted ?? 0,
+      tasks_upserted:    parsed.tasks_upserted ?? 0,
+      errors:            parsed.errors ?? [],
+      cursor:            parsed.cursor ?? null,
+      done:              !!parsed.done,
+    })
+
+    if (parsed.done || !parsed.cursor) break
+    cursor = parsed.cursor
   }
-  return { ok: true as const, stats: parsed }
+
+  return { ok: true as const, projects_upserted: projectsTotal, tasks_upserted: tasksTotal, errors: allErrors }
 }
 
 export function SyncButton() {
@@ -46,20 +83,20 @@ export function SyncButton() {
 
       setProgress({ done: 0, total: list.length })
 
-      // Fan out from the browser: each company call is its own request so
-      // each gets Vercel's full 60s budget in isolation.
+      // Fan out from the browser: each company loops its own pages so no
+      // single server-side call is bound by the 60s Vercel cap.
       let done = 0
       const results = await Promise.all(list.map(async (c) => {
-        const r = await syncOneCompany(c.id)
+        const r = await syncOneCompany(c.id, () => { /* could surface per-page progress later */ })
         done += 1
         setProgress({ done, total: list.length })
         return { company: c, ...r }
       }))
 
-      const failures = results.filter(r => !r.ok) as { company: any; ok: false; error: string }[]
-      const successes = results.filter(r => r.ok) as { company: any; ok: true; stats: any }[]
-      const projectsTotal = successes.reduce((n, r) => n + (r.stats?.projects_upserted ?? 0), 0)
-      const innerErrors = successes.flatMap(r => r.stats?.errors ?? [])
+      const failures = results.filter(r => !r.ok) as { company: any; ok: false; error: string; projects_upserted: number; tasks_upserted: number; errors: any[] }[]
+      const successes = results.filter(r => r.ok) as { company: any; ok: true; projects_upserted: number; tasks_upserted: number; errors: any[] }[]
+      const projectsTotal = successes.reduce((n, r) => n + (r.projects_upserted ?? 0), 0)
+      const innerErrors = successes.flatMap(r => r.errors ?? [])
 
       console.log('[sync-monday] results', results)
 

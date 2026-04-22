@@ -57,49 +57,73 @@ const ITEM_FRAGMENT = `
   }
 `
 
-export async function getBoardWithItems(boardId: string) {
-  // First page: pull board metadata + first chunk of items.
-  const firstPage = await mondayQuery(`
+// Fetches only board metadata (columns, groups) without any items.
+// Used by paged sync to rehydrate column definitions on subsequent pages
+// without re-downloading 200+ items.
+export async function getBoardMetadata(boardId: string) {
+  const data = await mondayQuery(`
     query ($boardId: ID!) {
       boards(ids: [$boardId]) {
         id
         name
         columns { id title type }
         groups { id title color }
-        items_page(limit: 500) {
+      }
+    }
+  `, { boardId })
+  return data?.boards?.[0] ?? null
+}
+
+// Fetches only the first items page of a board. Returns board metadata
+// (columns, groups) alongside the page. Caller is responsible for
+// following the returned cursor via getBoardItemsPage.
+export async function getBoardFirstPage(boardId: string, pageLimit = 200) {
+  const data = await mondayQuery(`
+    query ($boardId: ID!, $limit: Int!) {
+      boards(ids: [$boardId]) {
+        id
+        name
+        columns { id title type }
+        groups { id title color }
+        items_page(limit: $limit) {
           cursor
           items { ${ITEM_FRAGMENT} }
         }
       }
     }
-  `, { boardId })
+  `, { boardId, limit: pageLimit })
+  return data?.boards?.[0] ?? null
+}
 
-  const board = firstPage?.boards?.[0]
+export async function getBoardItemsPage(cursor: string, pageLimit = 200) {
+  const data = await mondayQuery(`
+    query ($cursor: String!, $limit: Int!) {
+      next_items_page(limit: $limit, cursor: $cursor) {
+        cursor
+        items { ${ITEM_FRAGMENT} }
+      }
+    }
+  `, { cursor, limit: pageLimit })
+  return data?.next_items_page ?? { cursor: null, items: [] }
+}
+
+// Convenience wrapper that loops through every page — used by callers
+// that don't need incremental streaming. The per-page endpoints bypass
+// this and use getBoardFirstPage / getBoardItemsPage directly.
+export async function getBoardWithItems(boardId: string) {
+  const board = await getBoardFirstPage(boardId)
   if (!board) return null
 
   const items = [...(board.items_page?.items ?? [])]
   let cursor: string | null = board.items_page?.cursor ?? null
 
-  // Walk subsequent pages until Monday stops returning a cursor. Hard cap
-  // at 50 pages (25k items) as a safety belt against a runaway cursor loop.
   for (let guard = 0; cursor && guard < 50; guard++) {
-    const next = await mondayQuery(`
-      query ($cursor: String!) {
-        next_items_page(limit: 500, cursor: $cursor) {
-          cursor
-          items { ${ITEM_FRAGMENT} }
-        }
-      }
-    `, { cursor })
-
-    items.push(...(next?.next_items_page?.items ?? []))
-    cursor = next?.next_items_page?.cursor ?? null
+    const next = await getBoardItemsPage(cursor)
+    items.push(...(next?.items ?? []))
+    cursor = next?.cursor ?? null
   }
 
-  return {
-    ...board,
-    items_page: { items },
-  }
+  return { ...board, items_page: { items } }
 }
 
 export async function getItemAssets(itemId: string) {
