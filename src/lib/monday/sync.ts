@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { getBoardWithItems, getBoardFirstPage, getBoardItemsPage, getBoardMetadata, getSubitemBoardColumns } from './client'
+import { getBoardWithItems, getBoardFirstPage, getBoardItemsPage, getBoardMetadata, getItemSubitems, getSubitemBoardColumns } from './client'
 import { normalizeMondayItem, normalizeMondaySubitem } from './helpers'
 
 function adminClient() {
@@ -102,15 +102,11 @@ export async function syncCompanyPage(companyId: string, cursor: string | null):
   // status is looked up against whatever columns came back with the items
   // (Monday includes enough in column_values for our extractors).
   let columns: any[] = []
-  let subColumns: any[] = []
   let items: any[] = []
   let nextCursor: string | null = null
 
   if (!cursor) {
-    const [board, subCols] = await Promise.all([
-      getBoardFirstPage(company.monday_board_id, 50),
-      getSubitemBoardColumns(company.monday_board_id).catch(() => []),
-    ])
+    const board = await getBoardFirstPage(company.monday_board_id, 200)
     if (!board) {
       // Board not found / no access. Treat as done so the caller stops.
       result.done = true
@@ -118,27 +114,25 @@ export async function syncCompanyPage(companyId: string, cursor: string | null):
     }
     result.board_found = true
     columns = board.columns ?? []
-    subColumns = subCols
     items = board.items_page?.items ?? []
     nextCursor = board.items_page?.cursor ?? null
   } else {
     result.board_found = true
-    const [page, meta, subCols] = await Promise.all([
-      getBoardItemsPage(cursor, 50),
+    const [page, meta] = await Promise.all([
+      getBoardItemsPage(cursor, 200),
       getBoardMetadata(company.monday_board_id),
-      getSubitemBoardColumns(company.monday_board_id).catch(() => []),
     ])
     items = page?.items ?? []
     nextCursor = page?.cursor ?? null
     columns = meta?.columns ?? []
-    subColumns = subCols
   }
 
   result.items_processed = items.length
-  result.subitems_processed = items.reduce((n: number, it: any) => n + (it.subitems?.length ?? 0), 0)
+  // Subitems aren't fetched in the main sync anymore — see getItemSubitems.
+  result.subitems_processed = 0
 
   if (items.length > 0) {
-    await upsertPage(supabase, companyId, columns, subColumns, items, result)
+    await upsertPage(supabase, companyId, columns, items, result)
   }
 
   result.cursor = nextCursor
@@ -150,7 +144,6 @@ async function upsertPage(
   supabase: ReturnType<typeof adminClient>,
   companyId: string,
   columns: any[],
-  subColumns: any[],
   items: any[],
   result: PageResult,
 ) {
@@ -182,37 +175,54 @@ async function upsertPage(
   }
 
   result.projects_upserted += projects?.length ?? 0
-  const projectIdByMondayId = new Map<string, string>()
-  for (const p of projects ?? []) projectIdByMondayId.set(p.monday_item_id, p.id)
+  // Subitems/tasks are synced separately via /api/sync/monday/item/[id]/subitems.
+}
 
-  const taskRows: any[] = []
-  for (const item of items) {
-    const parentId = projectIdByMondayId.get(item.id)
-    if (!parentId) continue
-    for (const sub of item.subitems ?? []) {
-      const subNormalized = normalizeMondaySubitem(sub, columns, subColumns)
-      taskRows.push({
-        project_id:        parentId,
-        monday_subitem_id: sub.id,
-        monday_state:      sub.state ?? 'active',
-        name:              subNormalized.name,
-        status:            subNormalized.status || 'Not Started',
-        due_date:          subNormalized.due_date || null,
-        last_synced_at:    now,
-      })
-    }
-  }
+// Sync subitems for a single project (Monday item). Called after the main
+// items-only sync to backfill tasks without inflating the main response
+// payload. Caller is expected to supply projectId from Supabase.
+export async function syncItemSubitems(projectId: string): Promise<{ project_id: string; tasks_upserted: number; error?: string }> {
+  const supabase = adminClient()
 
-  if (taskRows.length > 0) {
-    const { error: taskErr, count } = await supabase
-      .from('tasks')
-      .upsert(taskRows, { onConflict: 'monday_subitem_id', count: 'exact' })
-    if (taskErr) {
-      result.errors.push({ company_id: companyId, message: `Tasks upsert: ${taskErr.message}` })
-    } else {
-      result.tasks_upserted += count ?? taskRows.length
+  const { data: project, error: lookupErr } = await supabase
+    .from('projects')
+    .select('id, company_id, monday_item_id, companies:company_id(monday_board_id)')
+    .eq('id', projectId)
+    .single()
+
+  if (lookupErr || !project) return { project_id: projectId, tasks_upserted: 0, error: lookupErr?.message ?? 'Project not found' }
+  if (!project.monday_item_id) return { project_id: projectId, tasks_upserted: 0, error: 'No Monday item linked' }
+
+  const boardId = (project.companies as any)?.monday_board_id
+  const [subitems, parentMeta, subCols] = await Promise.all([
+    getItemSubitems(project.monday_item_id),
+    boardId ? getBoardMetadata(boardId) : Promise.resolve(null),
+    boardId ? getSubitemBoardColumns(boardId).catch(() => []) : Promise.resolve([] as any[]),
+  ])
+
+  if (subitems.length === 0) return { project_id: projectId, tasks_upserted: 0 }
+
+  const columns = parentMeta?.columns ?? []
+  const now = new Date().toISOString()
+  const taskRows = subitems.map((sub: any) => {
+    const n = normalizeMondaySubitem(sub, columns, subCols)
+    return {
+      project_id:        projectId,
+      monday_subitem_id: sub.id,
+      monday_state:      sub.state ?? 'active',
+      name:              n.name,
+      status:            n.status || 'Not Started',
+      due_date:          n.due_date || null,
+      last_synced_at:    now,
     }
-  }
+  })
+
+  const { error: upErr, count } = await supabase
+    .from('tasks')
+    .upsert(taskRows, { onConflict: 'monday_subitem_id', count: 'exact' })
+
+  if (upErr) return { project_id: projectId, tasks_upserted: 0, error: upErr.message }
+  return { project_id: projectId, tasks_upserted: count ?? taskRows.length }
 }
 
 // Sync a single company by id. Used by the per-company endpoint so each

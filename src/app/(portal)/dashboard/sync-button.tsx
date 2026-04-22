@@ -83,8 +83,8 @@ export function SyncButton() {
 
       setProgress({ done: 0, total: list.length })
 
-      // Fan out from the browser: each company loops its own pages so no
-      // single server-side call is bound by the 60s Vercel cap.
+      // Phase 1: items only. Each company loops its own pages so no single
+      // server-side call is bound by the 60s Vercel cap.
       let done = 0
       const results = await Promise.all(list.map(async (c) => {
         const r = await syncOneCompany(c.id, () => { /* could surface per-page progress later */ })
@@ -92,6 +92,28 @@ export function SyncButton() {
         setProgress({ done, total: list.length })
         return { company: c, ...r }
       }))
+
+      // Phase 2: subitems per project, in parallel batches of 8. Fire-and-
+      // forget — we don't block the success message on this. Errors are
+      // logged but don't fail the sync UX.
+      ;(async () => {
+        const { data: projects } = await supabase
+          .from('projects')
+          .select('id, monday_item_id')
+          .in('company_id', list.map(c => c.id))
+          .not('monday_item_id', 'is', null)
+          .neq('monday_state', 'deleted')
+        const batch = 8
+        const pList = projects ?? []
+        for (let i = 0; i < pList.length; i += batch) {
+          await Promise.all(pList.slice(i, i + batch).map(p =>
+            fetch(`/api/sync/monday/project/${p.id}/subitems`, { method: 'POST' })
+              .catch(err => console.warn('[subitems sync] failed for', p.id, err))
+          ))
+        }
+        console.log('[sync-monday] subitems sweep complete')
+        router.refresh()
+      })()
 
       const failures = results.filter(r => !r.ok) as { company: any; ok: false; error: string; projects_upserted: number; tasks_upserted: number; errors: any[] }[]
       const successes = results.filter(r => r.ok) as { company: any; ok: true; projects_upserted: number; tasks_upserted: number; errors: any[] }[]
