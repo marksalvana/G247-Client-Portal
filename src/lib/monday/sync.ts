@@ -52,6 +52,32 @@ export async function syncAllBoards(): Promise<SyncStats> {
   return stats
 }
 
+// Sync a single company by id. Used by the per-company endpoint so each
+// company gets its own function budget.
+export async function syncCompanyById(companyId: string): Promise<SyncStats> {
+  const supabase = adminClient()
+  const stats: SyncStats = { companies_linked: 0, companies_synced: 0, projects_upserted: 0, tasks_upserted: 0, errors: [], boards: [] }
+
+  const { data: company, error } = await supabase
+    .from('companies')
+    .select('id, monday_board_id')
+    .eq('id', companyId)
+    .single()
+
+  if (error) throw new Error(`Company lookup failed: ${error.message}`)
+  if (!company?.monday_board_id) throw new Error('Company has no Monday board linked')
+
+  stats.companies_linked = 1
+
+  try {
+    await syncOneCompany(supabase, company.id, company.monday_board_id, stats)
+    stats.companies_synced = 1
+  } catch (e: any) {
+    stats.errors.push({ company_id: company.id, message: e.message ?? String(e) })
+  }
+  return stats
+}
+
 async function syncOneCompany(
   supabase: ReturnType<typeof adminClient>,
   companyId: string,

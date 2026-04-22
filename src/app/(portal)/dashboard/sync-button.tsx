@@ -14,7 +14,19 @@ export function SyncButton() {
     setLoading(true); setMessage(null)
     try {
       const res = await fetch('/api/sync/monday', { method: 'POST' })
-      const json = await res.json()
+      const raw = await res.text()
+      let json: any
+      try {
+        json = JSON.parse(raw)
+      } catch {
+        setTone('err')
+        if (res.status === 504 || /timeout|timed out|gateway/i.test(raw)) {
+          setMessage('Sync hit the 60s function timeout — one or more boards are too large for a single request. Try again, or split companies across multiple syncs.')
+        } else {
+          setMessage(`Sync failed (HTTP ${res.status}). Check Vercel logs for details.`)
+        }
+        return
+      }
       if (!res.ok) {
         setTone('err')
         setMessage(json.error ?? 'Sync failed')
