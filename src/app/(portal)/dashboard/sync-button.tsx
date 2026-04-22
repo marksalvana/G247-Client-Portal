@@ -21,7 +21,7 @@ async function syncOneCompany(
   let tasksTotal = 0
   const allErrors: { company_id: string; message: string }[] = []
 
-  // Hard safety cap: 200 pages × 50 items = 10k items per company.
+  // Hard safety cap: 200 pages × 200 items = 40k items per company.
   for (let guard = 0; guard < 200; guard++) {
     const url = cursor
       ? `/api/sync/monday/${companyId}/page?cursor=${encodeURIComponent(cursor)}`
@@ -57,15 +57,18 @@ async function syncOneCompany(
   return { ok: true as const, projects_upserted: projectsTotal, tasks_upserted: tasksTotal, errors: allErrors }
 }
 
+type Phase = 'idle' | 'items' | 'subitems' | 'done'
+
 export function SyncButton() {
   const router = useRouter()
-  const [loading, setLoading] = useState(false)
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [itemsProgress, setItemsProgress] = useState<{ done: number; total: number } | null>(null)
+  const [subProgress, setSubProgress] = useState<{ done: number; total: number } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [tone, setTone] = useState<'ok' | 'warn' | 'err'>('ok')
 
   const handleSync = async () => {
-    setLoading(true); setMessage(null); setProgress(null)
+    setPhase('items'); setMessage(null); setItemsProgress(null); setSubProgress(null)
     try {
       const supabase = createClient()
       const { data: companies, error: listErr } = await supabase
@@ -81,7 +84,7 @@ export function SyncButton() {
         return
       }
 
-      setProgress({ done: 0, total: list.length })
+      setItemsProgress({ done: 0, total: list.length })
 
       // Phase 1: items only. Each company loops its own pages so no single
       // server-side call is bound by the 60s Vercel cap.
@@ -89,73 +92,87 @@ export function SyncButton() {
       const results = await Promise.all(list.map(async (c) => {
         const r = await syncOneCompany(c.id, () => { /* could surface per-page progress later */ })
         done += 1
-        setProgress({ done, total: list.length })
+        setItemsProgress({ done, total: list.length })
         return { company: c, ...r }
       }))
-
-      // Phase 2: subitems per project, in parallel batches of 8. Fire-and-
-      // forget — we don't block the success message on this. Errors are
-      // logged but don't fail the sync UX.
-      ;(async () => {
-        const { data: projects } = await supabase
-          .from('projects')
-          .select('id, monday_item_id')
-          .in('company_id', list.map(c => c.id))
-          .not('monday_item_id', 'is', null)
-          .neq('monday_state', 'deleted')
-        const batch = 8
-        const pList = projects ?? []
-        for (let i = 0; i < pList.length; i += batch) {
-          await Promise.all(pList.slice(i, i + batch).map(p =>
-            fetch(`/api/sync/monday/project/${p.id}/subitems`, { method: 'POST' })
-              .catch(err => console.warn('[subitems sync] failed for', p.id, err))
-          ))
-        }
-        console.log('[sync-monday] subitems sweep complete')
-        router.refresh()
-      })()
 
       const failures = results.filter(r => !r.ok) as { company: any; ok: false; error: string; projects_upserted: number; tasks_upserted: number; errors: any[] }[]
       const successes = results.filter(r => r.ok) as { company: any; ok: true; projects_upserted: number; tasks_upserted: number; errors: any[] }[]
       const projectsTotal = successes.reduce((n, r) => n + (r.projects_upserted ?? 0), 0)
       const innerErrors = successes.flatMap(r => r.errors ?? [])
 
-      console.log('[sync-monday] results', results)
+      console.log('[sync-monday] items phase results', results)
 
-      if (failures.length > 0) {
-        setTone('err')
-        setMessage(`${failures.length} of ${list.length} companies failed. First: ${failures[0].company.name} — ${failures[0].error}`)
-      } else if (innerErrors.length > 0) {
-        setTone('err')
-        setMessage(`Synced ${projectsTotal} projects with ${innerErrors.length} error${innerErrors.length === 1 ? '' : 's'}: ${innerErrors[0].message}`)
-      } else if (projectsTotal === 0) {
+      if (failures.length > 0 || innerErrors.length > 0) {
+        setTone(failures.length > 0 ? 'err' : 'err')
+        const msg = failures.length > 0
+          ? `${failures.length} of ${list.length} companies failed. First: ${failures[0].company.name} — ${failures[0].error}`
+          : `Synced ${projectsTotal} projects with ${innerErrors.length} error${innerErrors.length === 1 ? '' : 's'}: ${innerErrors[0].message}`
+        setMessage(msg)
+        // Don't proceed to subitem sweep on failure — user can retry.
+        setPhase('done')
+        return
+      }
+
+      if (projectsTotal === 0) {
         setTone('warn')
         setMessage('All companies synced but no projects returned. Check the Monday board IDs and token access.')
-      } else {
-        setTone('ok')
-        setMessage(`Synced ${projectsTotal} projects across ${successes.length} ${successes.length === 1 ? 'company' : 'companies'}`)
-        router.refresh()
+        setPhase('done')
+        return
       }
+
+      // Phase 2: subitems per project. Tracked in the button so the user
+      // sees tasks/progress bars rebuild in real time.
+      setPhase('subitems'); router.refresh()
+      const { data: projects } = await supabase
+        .from('projects')
+        .select('id, monday_item_id')
+        .in('company_id', list.map(c => c.id))
+        .not('monday_item_id', 'is', null)
+        .neq('monday_state', 'deleted')
+
+      const pList = projects ?? []
+      setSubProgress({ done: 0, total: pList.length })
+
+      const batch = 8
+      let subDone = 0
+      for (let i = 0; i < pList.length; i += batch) {
+        await Promise.all(pList.slice(i, i + batch).map(async (p) => {
+          try {
+            await fetch(`/api/sync/monday/project/${p.id}/subitems`, { method: 'POST' })
+          } catch (err) {
+            console.warn('[subitems sync] failed for', p.id, err)
+          } finally {
+            subDone += 1
+            setSubProgress({ done: subDone, total: pList.length })
+          }
+        }))
+      }
+
+      setTone('ok')
+      setMessage(`Synced ${projectsTotal} projects + ${pList.length} project${pList.length === 1 ? '' : 's'} of tasks across ${successes.length} ${successes.length === 1 ? 'company' : 'companies'}`)
+      router.refresh()
     } catch (e: any) {
       setTone('err')
       setMessage(e.message ?? 'Sync failed')
     } finally {
-      setLoading(false)
-      setProgress(null)
-      setTimeout(() => setMessage(null), 15000)
+      setPhase('done')
+      setItemsProgress(null); setSubProgress(null)
+      setTimeout(() => { setMessage(null); setPhase('idle') }, 15000)
     }
   }
 
   const color = tone === 'err' ? 'text-red-600' : tone === 'warn' ? 'text-amber-600' : 'text-gray-500'
+  const loading = phase === 'items' || phase === 'subitems'
+
+  let label = 'Sync Monday'
+  if (phase === 'items')    label = itemsProgress ? `Projects ${itemsProgress.done}/${itemsProgress.total}…`  : 'Syncing projects…'
+  if (phase === 'subitems') label = subProgress   ? `Tasks ${subProgress.done}/${subProgress.total}…`        : 'Syncing tasks…'
 
   return (
     <div className="flex items-center gap-3">
       {message && <span className={`text-[12.5px] ${color} max-w-[520px]`}>{message}</span>}
-      <Btn size="sm" onClick={handleSync} disabled={loading}>
-        {loading
-          ? (progress ? `Syncing ${progress.done}/${progress.total}…` : 'Syncing…')
-          : 'Sync Monday'}
-      </Btn>
+      <Btn size="sm" onClick={handleSync} disabled={loading}>{label}</Btn>
     </div>
   )
 }

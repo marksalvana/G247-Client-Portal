@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { getBoardWithItems, getBoardFirstPage, getBoardItemsPage, getBoardMetadata, getItemSubitems, getSubitemBoardColumns } from './client'
-import { normalizeMondayItem, normalizeMondaySubitem } from './helpers'
+import { normalizeMondayItem, normalizeMondaySubitem, isCompleted } from './helpers'
 
 function adminClient() {
   return createClient(
@@ -222,6 +222,15 @@ export async function syncItemSubitems(projectId: string): Promise<{ project_id:
     .upsert(taskRows, { onConflict: 'monday_subitem_id', count: 'exact' })
 
   if (upErr) return { project_id: projectId, tasks_upserted: 0, error: upErr.message }
+
+  // Recompute project.progress from the freshly synced subitems so the
+  // progress bars stop showing the coarse 0/50/100 fallback from the
+  // items-only Phase 1 pass.
+  const totalActive = taskRows.filter((t: any) => t.monday_state !== 'deleted').length
+  const doneActive  = taskRows.filter((t: any) => t.monday_state !== 'deleted' && isCompleted(t.status)).length
+  const progress = totalActive > 0 ? Math.round((doneActive / totalActive) * 100) : 0
+  await supabase.from('projects').update({ progress }).eq('id', projectId)
+
   return { project_id: projectId, tasks_upserted: count ?? taskRows.length }
 }
 
