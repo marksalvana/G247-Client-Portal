@@ -1,10 +1,23 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Modal } from '@/components/ui/modal'
 import { Field, Input, Textarea, Select, Btn } from '@/components/ui/form'
+
+const FILLOUT_FORM_ID = 'wLhkQm3Y7vus'
+const FILLOUT_CATEGORY = 'Advertising & Collateral'
+
+// Click the Fillout trigger button (rendered inside our hidden <div data-fillout-id>)
+// once the embed script has had a moment to attach. Retries briefly so we don't
+// miss the race between the modal mounting and the embed script hydrating.
+function launchFilloutPopup(root: HTMLElement, attempt = 0) {
+  const btn = root.querySelector('button, a[role="button"]') as HTMLElement | null
+  if (btn) { btn.click(); return }
+  if (attempt >= 20) return
+  setTimeout(() => launchFilloutPopup(root, attempt + 1), 100)
+}
 
 const REQUEST_TYPES = [
   { id: 'new_project',    label: 'New Project / Brief', icon: '◆' },
@@ -27,6 +40,14 @@ export function NewRequestModal({ company, profile, onClose, defaultType }: {
   const [category, setCategory] = useState('')
   const [dueDate, setDueDate]   = useState('')
   const [loading, setLoading]   = useState(false)
+  const filloutTriggerRef = useRef<HTMLDivElement>(null)
+
+  const handleCategoryChange = (value: string) => {
+    setCategory(value)
+    if (value === FILLOUT_CATEGORY && filloutTriggerRef.current) {
+      launchFilloutPopup(filloutTriggerRef.current)
+    }
+  }
 
   const handleSubmit = async () => {
     if (!title.trim() || !desc.trim()) return
@@ -83,10 +104,22 @@ export function NewRequestModal({ company, profile, onClose, defaultType }: {
           </Field>
           {type === 'new_project' && (
             <Field label="Category">
-              <Select value={category} onChange={e => setCategory(e.target.value)}>
+              <Select value={category} onChange={e => handleCategoryChange(e.target.value)}>
                 <option value="">Select category</option>
                 {['Packaging','Point of Sale','Digital','Advertising & Collateral','Other'].map(o => <option key={o} value={o}>{o}</option>)}
               </Select>
+              {category === FILLOUT_CATEGORY && (
+                <div className="text-[11.5px] text-gray-400 mt-1.5">
+                  Advertising & Collateral briefs use a detailed form. It should have opened automatically —{' '}
+                  <button
+                    type="button"
+                    onClick={() => filloutTriggerRef.current && launchFilloutPopup(filloutTriggerRef.current)}
+                    className="font-semibold text-[#D42020] hover:underline cursor-pointer"
+                  >
+                    click here to reopen
+                  </button>.
+                </div>
+              )}
             </Field>
           )}
           <Field label="Description" required>
@@ -115,6 +148,20 @@ export function NewRequestModal({ company, profile, onClose, defaultType }: {
           </div>
         </div>
       )}
+
+      {/* Hidden Fillout trigger — the embed script renders an invisible button
+          here that launchFilloutPopup clicks programmatically. */}
+      <div
+        ref={filloutTriggerRef}
+        aria-hidden
+        style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden', opacity: 0, pointerEvents: 'none' }}
+        data-fillout-id={FILLOUT_FORM_ID}
+        data-fillout-embed-type="popup"
+        data-fillout-dynamic-resize
+        data-fillout-button-color="#DB0F0F"
+        data-fillout-inherit-parameters
+        data-fillout-popup-size="medium"
+      />
     </Modal>
   )
 }
