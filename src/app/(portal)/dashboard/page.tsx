@@ -15,7 +15,7 @@ export default async function DashboardPage() {
   if (profile.role === 'superadmin') {
     const [{ data: companies }, { data: projects }, { data: quotes }, { data: requests }] = await Promise.all([
       supabase.from('companies').select('*').order('created_at'),
-      supabase.from('projects').select('id, company_id, name, status, monday_state').neq('monday_state', 'deleted'),
+      supabase.from('projects').select('id, company_id, name, status, monday_state').eq('monday_state', 'active'),
       supabase.from('quotes').select('*'),
       supabase.from('requests').select('*, profiles:user_id(name), companies(name)').order('created_at', { ascending: false }),
     ])
@@ -27,7 +27,7 @@ export default async function DashboardPage() {
       supabase.from('projects')
         .select('*, companies(name,logo), tasks(status)')
         .eq('pm_id', user.id)
-        .neq('monday_state', 'deleted')
+        .eq('monday_state', 'active')
         .order('created_at', { ascending: false }),
       supabase.from('approvals').select('*, projects(company_id,name)').eq('status', 'Pending'),
       supabase.from('requests').select('*, companies(name)').order('created_at', { ascending: false }),
@@ -45,7 +45,7 @@ export default async function DashboardPage() {
     supabase.from('projects')
       .select('*, tasks(id, name, status, monday_state, sort_order, created_at)')
       .eq('company_id', profile.company_id)
-      .neq('monday_state', 'deleted')
+      .eq('monday_state', 'active')
       .order('created_at', { ascending: false }),
     supabase.from('quotes').select('*').eq('company_id', profile.company_id).order('issued_date', { ascending: false }),
     supabase.from('approvals').select('*').eq('company_id', profile.company_id).order('created_at', { ascending: false }),

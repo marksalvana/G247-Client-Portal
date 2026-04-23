@@ -14,7 +14,7 @@ export default async function ProjectsPage() {
   let query = supabase
     .from('projects')
     .select('*, companies(name,logo), profiles:pm_id(name,avatar_initials), tasks(id,name,status,due_date,assignee_id,monday_state,sort_order,created_at,task_comments(id,text,created_at,profiles:user_id(name,avatar_initials)))')
-    .neq('monday_state', 'deleted')
+    .eq('monday_state', 'active')
     .order('created_at', { ascending: false })
 
   if (profile.role === 'pm') {
@@ -30,7 +30,7 @@ export default async function ProjectsPage() {
     .filter(p => !isOnHoldGroup(p.category))
     .map(p => ({
       ...p,
-      tasks: (p.tasks ?? []).filter((t: any) => t.monday_state !== 'deleted'),
+      tasks: (p.tasks ?? []).filter((t: any) => t.monday_state === 'active'),
     }))
 
   return <ProjectsClient profile={profile} projects={filtered} />

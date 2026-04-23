@@ -115,7 +115,7 @@ export function isOnHoldGroup(category: string | null | undefined) {
 export function getCurrentTask(tasks: any[] | null | undefined) {
   if (!Array.isArray(tasks)) return null
   const active = tasks
-    .filter((t: any) => t?.monday_state !== 'deleted' && !isCompleted(t?.status ?? ''))
+    .filter((t: any) => t?.monday_state === 'active' && !isCompleted(t?.status ?? ''))
     .sort((a: any, b: any) => {
       const sa = a.sort_order ?? 0, sb = b.sort_order ?? 0
       if (sa !== sb) return sa - sb

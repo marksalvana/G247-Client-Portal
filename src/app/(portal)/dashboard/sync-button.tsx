@@ -129,7 +129,7 @@ export function SyncButton() {
         .select('id, monday_item_id')
         .in('company_id', list.map(c => c.id))
         .not('monday_item_id', 'is', null)
-        .neq('monday_state', 'deleted')
+        .eq('monday_state', 'active')
 
       const pList = projects ?? []
       setSubProgress({ done: 0, total: pList.length })

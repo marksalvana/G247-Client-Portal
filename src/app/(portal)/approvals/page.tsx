@@ -25,7 +25,7 @@ export default async function ApprovalsPage() {
       tasks(id, name, status, due_date, monday_state),
       project_comments(id, text, created_at, profiles:user_id(name, avatar_initials))
     `)
-    .neq('monday_state', 'deleted')
+    .eq('monday_state', 'active')
     .order('due_date', { ascending: true, nullsFirst: false })
 
   if (profile.role === 'pm') {
@@ -41,7 +41,7 @@ export default async function ApprovalsPage() {
     .filter(p => isOnHoldGroup(p.category))
     .map(p => ({
       ...p,
-      tasks: (p.tasks ?? []).filter((t: any) => t.monday_state !== 'deleted'),
+      tasks: (p.tasks ?? []).filter((t: any) => t.monday_state === 'active'),
       project_comments: (p.project_comments ?? []).sort((a: any, b: any) =>
         new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
       ),

@@ -151,12 +151,21 @@ async function upsertPage(
 
   const projectRows = items.map((item: any) => {
     const normalized = normalizeMondayItem(item, columns, companyId)
+    const status = normalized.status || 'Not Started'
+    // Roll archived Monday items + completed statuses into a single
+    // 'archived' bucket so UI queries can skip them with a single filter.
+    const rawState = item.state ?? 'active'
+    const effectiveState =
+      rawState === 'deleted' ? 'deleted'
+      : rawState === 'archived' ? 'archived'
+      : isCompleted(status) ? 'archived'
+      : 'active'
     return {
       company_id:     companyId,
       monday_item_id: item.id,
-      monday_state:   item.state ?? 'active',
+      monday_state:   effectiveState,
       name:           normalized.name,
-      status:         normalized.status || 'Not Started',
+      status,
       category:       normalized.category,
       progress:       normalized.progress,
       due_date:       normalized.due_date || null,
@@ -186,19 +195,27 @@ export async function syncItemSubitems(projectId: string): Promise<{ project_id:
 
   const { data: project, error: lookupErr } = await supabase
     .from('projects')
-    .select('id, company_id, monday_item_id, companies:company_id(monday_board_id)')
+    .select('id, company_id, monday_item_id')
     .eq('id', projectId)
     .single()
 
   if (lookupErr || !project) return { project_id: projectId, tasks_upserted: 0, error: lookupErr?.message ?? 'Project not found' }
   if (!project.monday_item_id) return { project_id: projectId, tasks_upserted: 0, error: 'No Monday item linked' }
 
-  const boardId = (project.companies as any)?.monday_board_id
+  const { data: company } = await supabase
+    .from('companies')
+    .select('monday_board_id')
+    .eq('id', project.company_id)
+    .single()
+  const boardId = company?.monday_board_id
+
   const [subitems, parentMeta, subCols] = await Promise.all([
     getItemSubitems(project.monday_item_id),
     boardId ? getBoardMetadata(boardId) : Promise.resolve(null),
     boardId ? getSubitemBoardColumns(boardId).catch(() => []) : Promise.resolve([] as any[]),
   ])
+
+  console.log('[subitem sync]', { projectId, mondayItemId: project.monday_item_id, subitemCount: subitems.length })
 
   if (subitems.length === 0) return { project_id: projectId, tasks_upserted: 0 }
 
@@ -206,12 +223,19 @@ export async function syncItemSubitems(projectId: string): Promise<{ project_id:
   const now = new Date().toISOString()
   const taskRows = subitems.map((sub: any) => {
     const n = normalizeMondaySubitem(sub, columns, subCols)
+    const status = n.status || 'Not Started'
+    const rawState = sub.state ?? 'active'
+    const effectiveState =
+      rawState === 'deleted' ? 'deleted'
+      : rawState === 'archived' ? 'archived'
+      : isCompleted(status) ? 'archived'
+      : 'active'
     return {
       project_id:        projectId,
       monday_subitem_id: sub.id,
-      monday_state:      sub.state ?? 'active',
+      monday_state:      effectiveState,
       name:              n.name,
-      status:            n.status || 'Not Started',
+      status,
       due_date:          n.due_date || null,
       last_synced_at:    now,
     }
@@ -226,9 +250,10 @@ export async function syncItemSubitems(projectId: string): Promise<{ project_id:
   // Recompute project.progress from the freshly synced subitems so the
   // progress bars stop showing the coarse 0/50/100 fallback from the
   // items-only Phase 1 pass.
-  const totalActive = taskRows.filter((t: any) => t.monday_state !== 'deleted').length
-  const doneActive  = taskRows.filter((t: any) => t.monday_state !== 'deleted' && isCompleted(t.status)).length
-  const progress = totalActive > 0 ? Math.round((doneActive / totalActive) * 100) : 0
+  const totalActive = taskRows.filter((t: any) => t.monday_state === 'active').length
+  const doneActive  = taskRows.filter((t: any) => t.monday_state === 'archived' || (t.monday_state === 'active' && isCompleted(t.status))).length
+  const total = totalActive + doneActive
+  const progress = total > 0 ? Math.round((doneActive / total) * 100) : 0
   await supabase.from('projects').update({ progress }).eq('id', projectId)
 
   return { project_id: projectId, tasks_upserted: count ?? taskRows.length }
@@ -287,12 +312,19 @@ async function syncOneCompany(
   // 1. Bulk upsert all projects, return id + monday_item_id so we can link subitems
   const projectRows = items.map((item: any) => {
     const normalized = normalizeMondayItem(item, columns, companyId)
+    const status = normalized.status || 'Not Started'
+    const rawState = item.state ?? 'active'
+    const effectiveState =
+      rawState === 'deleted' ? 'deleted'
+      : rawState === 'archived' ? 'archived'
+      : isCompleted(status) ? 'archived'
+      : 'active'
     return {
       company_id:     companyId,
       monday_item_id: item.id,
-      monday_state:   item.state ?? 'active',
+      monday_state:   effectiveState,
       name:           normalized.name,
-      status:         normalized.status || 'Not Started',
+      status,
       category:       normalized.category,
       progress:       normalized.progress,
       due_date:       normalized.due_date || null,
@@ -324,12 +356,19 @@ async function syncOneCompany(
     for (const sub of item.subitems ?? []) {
       seenSubitemIds.push(sub.id)
       const subNormalized = normalizeMondaySubitem(sub, columns)
+      const subStatus = subNormalized.status || 'Not Started'
+      const rawSubState = sub.state ?? 'active'
+      const effectiveSubState =
+        rawSubState === 'deleted' ? 'deleted'
+        : rawSubState === 'archived' ? 'archived'
+        : isCompleted(subStatus) ? 'archived'
+        : 'active'
       taskRows.push({
         project_id:        parentId,
         monday_subitem_id: sub.id,
-        monday_state:      sub.state ?? 'active',
+        monday_state:      effectiveSubState,
         name:              subNormalized.name,
-        status:            subNormalized.status || 'Not Started',
+        status:            subStatus,
         due_date:          subNormalized.due_date || null,
         last_synced_at:    now,
       })
