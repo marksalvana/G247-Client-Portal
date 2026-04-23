@@ -42,15 +42,22 @@ export async function getBoardItems(boardId: string) {
   return data?.boards?.[0] ?? null
 }
 
-// Lean item fragment: subitems are fetched separately by getItemSubitems
-// on demand. Pulling them inline bloated the response and tipped large
-// boards over Vercel's 60s cap during the main sync.
+// Lean item fragment. Subitems are included inline (lean fields only — no
+// nested board.columns) so that cron-driven sync picks them up in a single
+// call. The subitem board's columns are fetched once per sync run via
+// getSubitemBoardColumns and threaded into the normalizer separately.
 const ITEM_FRAGMENT = `
   id
   name
   state
   group { id title color }
   column_values { id text value }
+  subitems {
+    id
+    name
+    state
+    column_values { id text value }
+  }
 `
 
 export async function getItemSubitems(itemId: string) {
