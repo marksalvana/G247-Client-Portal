@@ -4,6 +4,20 @@ export function extractColumnValue(item: any, columns: any[], type: string) {
   return item.column_values?.find((cv: any) => cv.id === col.id)?.text ?? null
 }
 
+// Lookup a column value by (case-insensitive) title match. Used for fields
+// where the Monday column's *type* isn't a reliable disambiguator — e.g.
+// boards have multiple status / dropdown columns and we only want the one
+// titled "Brand" / "Brands".
+export function extractColumnByTitle(item: any, columns: any[], titleContains: string): string | null {
+  const needle = titleContains.toLowerCase()
+  const col = columns.find((c: any) => (c.title ?? '').toLowerCase().includes(needle))
+  if (!col) return null
+  const text = item.column_values?.find((cv: any) => cv.id === col.id)?.text ?? null
+  if (!text) return null
+  const trimmed = String(text).trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
 // Monday's checkbox column returns text === "v" when ticked, "" otherwise.
 // We match the column by title (case-insensitive contains) so boards with
 // any "Completed" / "Done" style checkbox all flow through the same path.
@@ -52,11 +66,13 @@ export function normalizeMondayItem(item: any, columns: any[], companyId?: strin
   const dueDate = extractColumnValue(item, columns, 'date')
   const assignee = extractColumnValue(item, columns, 'multiple-person')
     ?? extractColumnValue(item, columns, 'person')
+  const brand = extractColumnByTitle(item, columns, 'brand')
 
   return {
     id:         item.id,
     name:       item.name,
     status,
+    brand,
     category:   item.group?.title ?? '',
     progress:   computeProgress(item, columns, status),
     due_date:   dueDate,

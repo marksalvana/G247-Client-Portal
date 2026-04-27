@@ -34,10 +34,10 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
   const [newComment, setNewComment] = useState('')
   const [localProjects, setLocalProjects] = useState(projects)
 
-  // Distinct brand / business-unit values, taken from Monday's group title
-  // (`category`) which tracks the brand axis on the agency's boards.
+  // Distinct brand / business-unit values, taken from each project's
+  // Monday "Brands" column (synced into projects.brand).
   const brandOptions = Array.from(new Set(
-    localProjects.map(p => (p.category ?? '').trim()).filter(Boolean)
+    localProjects.map(p => (p.brand ?? '').trim()).filter(Boolean)
   )).sort()
 
   const lateCount = localProjects.filter(p => isRunningLate(p)).length
@@ -50,7 +50,7 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
     filtered = filtered.filter(p => projectFeedbackBucket(p) !== null)
   }
   if (brand !== 'All') {
-    filtered = filtered.filter(p => (p.category ?? '').trim() === brand)
+    filtered = filtered.filter(p => (p.brand ?? '').trim() === brand)
   }
   if (lateOnly) {
     filtered = filtered.filter(p => isRunningLate(p))
@@ -160,8 +160,12 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
                 <div className="flex items-start gap-2.5 mb-2.5">
                   <div className="flex-1 min-w-0">
                     <div className="text-[15px] font-bold mb-1 truncate">{p.name}</div>
-                    {p.category && (
-                      <div className="text-[12px] font-semibold text-gray-500 mb-1.5">{p.category}</div>
+                    {(p.brand || p.category) && (
+                      <div className="text-[12px] font-semibold text-gray-500 mb-1.5">
+                        {p.brand && <span style={{ color: '#D42020' }}>{p.brand}</span>}
+                        {p.brand && p.category && <span className="text-gray-300"> · </span>}
+                        {p.category}
+                      </div>
                     )}
                     <div className="flex gap-2 items-center flex-wrap">
                       <StatusBadge status={friendly} />
