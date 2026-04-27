@@ -26,23 +26,23 @@ export function AdminDashboard({ companies, projects, quotes, requests }: {
   })
 
   return (
-    <div className="p-9 overflow-y-auto h-full">
-      <div className="mb-6 flex items-start justify-between gap-4">
+    <div className="p-4 md:p-9 overflow-y-auto h-full">
+      <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
         <div>
           <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Superadmin</div>
-          <h1 className="text-2xl font-extrabold">Agency Overview</h1>
+          <h1 className="text-xl md:text-2xl font-extrabold">Agency Overview</h1>
         </div>
         <SyncButton />
       </div>
 
-      <div className="grid grid-cols-4 gap-3.5 mb-7">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3.5 mb-6 md:mb-7">
         <StatCard label="Active Clients"  value={activeClients} sub={`${companies.length} total`} color="#22a861" icon="◈" />
         <StatCard label="Live Projects"   value={liveProjects}  sub="across all Monday boards"    color="#2563eb" icon="◆" />
         <StatCard label="Quotes Pending"  value={pendingQuotes} sub="awaiting approval"            color="#D42020" icon="◎" />
         <StatCard label="Open Requests"   value={openRequests}  sub="need PM review"              color="#7c3aed" icon="⊕" />
       </div>
 
-      <div className="grid grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <Card>
           <div className="flex items-center justify-between mb-4">
             <div className="text-[15px] font-bold">Client Companies</div>

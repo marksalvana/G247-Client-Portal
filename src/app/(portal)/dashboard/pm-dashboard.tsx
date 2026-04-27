@@ -19,20 +19,20 @@ export function PMDashboard({ profile, projects, approvals, requests, companyPms
   const myClients = companyPms.map(cp => cp.companies).filter(Boolean)
 
   return (
-    <div className="p-9 overflow-y-auto h-full">
+    <div className="p-4 md:p-9 overflow-y-auto h-full">
       <div className="mb-6">
         <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>Project Manager</div>
-        <h1 className="text-2xl font-extrabold">Welcome, {profile.name.split(' ')[0]}</h1>
+        <h1 className="text-xl md:text-2xl font-extrabold">Welcome, {profile.name.split(' ')[0]}</h1>
       </div>
 
-      <div className="grid grid-cols-4 gap-3.5 mb-7">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3.5 mb-6 md:mb-7">
         <StatCard label="My Clients"        value={myClients.length}        sub="active accounts"  color="#22a861" icon="◈" />
         <StatCard label="Active Projects"   value={activeProjects.length}   sub="in production"    color="#2563eb" icon="◆" />
         <StatCard label="Pending Approvals" value={approvals.length}        sub="awaiting clients" color="#7c3aed" icon="◉" />
         <StatCard label="Open Requests"     value={requests.filter(r => r.status !== 'Completed').length} sub="need attention" color="#D42020" icon="⊕" />
       </div>
 
-      <div className="grid grid-cols-[1fr_320px] gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-5">
         <div className="flex flex-col gap-4">
           <Card>
             <div className="text-[15px] font-bold mb-4">My Clients</div>

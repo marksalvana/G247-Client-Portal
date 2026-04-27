@@ -37,19 +37,19 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
   const today = new Date().toLocaleDateString('en-AU', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
 
   return (
-    <div className="p-9 overflow-y-auto h-full">
-      <div className="mb-7">
+    <div className="p-4 md:p-9 overflow-y-auto h-full">
+      <div className="mb-6 md:mb-7">
         <div className="text-xs text-gray-400 mb-1">{today}</div>
         <div className="flex items-end justify-between gap-3 flex-wrap">
           <div>
-            <h1 className="text-[26px] font-extrabold">Good morning, {profile.name.split(' ')[0]} 👋</h1>
-            <p className="text-[14px] text-gray-400 mt-1">Here's your overview for {company?.name}.</p>
+            <h1 className="text-[20px] md:text-[26px] font-extrabold">Good morning, {profile.name.split(' ')[0]} 👋</h1>
+            <p className="text-[13px] md:text-[14px] text-gray-400 mt-1">Here's your overview for {company?.name}.</p>
           </div>
           <Btn size="lg" onClick={() => setShowRequest(true)}>+ New Request</Btn>
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-3.5 mb-7">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3.5 mb-6 md:mb-7">
         <Link href="/projects" className="no-underline">
           <StatCard label="Active Projects"     value={activeProjects.length}     sub="in production"     color="#2563eb" icon="◈" />
         </Link>
@@ -64,7 +64,7 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
         </Link>
       </div>
 
-      <div className="grid grid-cols-[1fr_340px] gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_340px] gap-5">
         <div className="flex flex-col gap-5">
           {/* Priorities */}
           <Card>

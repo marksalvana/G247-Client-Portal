@@ -2,6 +2,7 @@
 
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopBar } from '@/components/layout/topbar'
+import { MobileTabBar } from '@/components/layout/mobile-tabbar'
 import { usePathname } from 'next/navigation'
 import type { Profile, Company } from '@/types'
 
@@ -60,11 +61,12 @@ export function PortalShell({ profile, company, children }: {
     <div className="flex h-screen overflow-hidden" style={{ background: '#f2f1ef' }}>
       <Sidebar navItems={navItems} user={profile} company={company} />
       <div className="flex-1 flex flex-col overflow-hidden">
-        <TopBar title={title} user={profile} />
-        <main className="flex-1 overflow-hidden">
+        <TopBar title={title} user={profile} company={company} />
+        <main className="flex-1 overflow-hidden pb-[64px] md:pb-0">
           {children}
         </main>
       </div>
+      <MobileTabBar navItems={navItems} />
     </div>
   )
 }

@@ -14,6 +14,12 @@ export const metadata: Metadata = {
   description: 'Group 24/7 Worldwide — Client Portal',
 }
 
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover' as const,
+}
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${dmSans.variable} h-full`} style={{ fontFamily: 'var(--font-dm-sans), DM Sans, sans-serif' }}>

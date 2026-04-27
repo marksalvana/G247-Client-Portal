@@ -25,7 +25,7 @@ export function Sidebar({ navItems, user, company }: SidebarProps) {
   const pathname = usePathname()
 
   return (
-    <div className="w-56 flex-shrink-0 flex flex-col overflow-hidden" style={{ background: '#141414', borderRight: '1px solid rgba(255,255,255,0.06)' }}>
+    <div className="hidden md:flex w-56 flex-shrink-0 flex-col overflow-hidden" style={{ background: '#141414', borderRight: '1px solid rgba(255,255,255,0.06)' }}>
       {/* Logo */}
       <div className="px-5 py-5 border-b" style={{ borderColor: 'rgba(255,255,255,0.07)' }}>
         <div className="relative h-7 w-32">
