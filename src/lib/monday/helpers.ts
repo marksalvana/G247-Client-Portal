@@ -91,6 +91,33 @@ export function normalizeMondaySubitem(sub: any, parentColumns: any[], subCols?:
   }
 }
 
+// Map a raw Monday status label to a client-friendly phrase. Falls back to
+// the raw label so unknown values still render (StatusBadge will pick a
+// neutral colour).
+export function clientFriendlyStatus(status: string | null | undefined): string {
+  if (!status) return 'Not Started'
+  const s = status.toLowerCase()
+  if (isCompleted(status)) return 'Completed'
+  if (s.includes('stuck')) return 'Needs Attention'
+  if (s.includes('on hold') || s.includes('feedback') || s.includes('waiting') || s.includes('approval')) return 'Awaiting Your Input'
+  if (s.includes('review')) return 'In Review'
+  if (s.includes('progress') || s.includes('working')) return 'In Progress'
+  if (s === 'not started' || s === '') return 'Not Started'
+  return status
+}
+
+// A project is "running late" when its due date has passed and it isn't
+// already completed.
+export function isRunningLate(project: { due_date?: string | null; status?: string | null }): boolean {
+  if (!project?.due_date) return false
+  if (isCompleted(project.status ?? '')) return false
+  const due = new Date(project.due_date)
+  if (Number.isNaN(due.getTime())) return false
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return due.getTime() < today.getTime()
+}
+
 // Fuzzy checks used by dashboard components
 export function isCompleted(status: string) {
   const s = status.toLowerCase()

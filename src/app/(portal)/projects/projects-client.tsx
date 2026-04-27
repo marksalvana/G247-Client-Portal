@@ -9,7 +9,7 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { Btn } from '@/components/ui/form'
 import { Avatar } from '@/components/ui/avatar'
 import { formatDate } from '@/lib/utils'
-import { isCompleted, projectFeedbackBucket } from '@/lib/monday/helpers'
+import { isCompleted, isRunningLate, clientFriendlyStatus, projectFeedbackBucket } from '@/lib/monday/helpers'
 
 const FILTERS: { label: string; match: (status: string) => boolean }[] = [
   { label: 'All',         match: () => true },
@@ -28,9 +28,19 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
   const searchParams = useSearchParams()
   const feedbackParam = searchParams.get('feedback') // 'quote' | 'approve' | 'all' | null
   const [filter, setFilter]   = useState('All')
+  const [brand, setBrand]     = useState<string>('All')
+  const [lateOnly, setLateOnly] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [newComment, setNewComment] = useState('')
   const [localProjects, setLocalProjects] = useState(projects)
+
+  // Distinct brand / business-unit values, taken from Monday's group title
+  // (`category`) which tracks the brand axis on the agency's boards.
+  const brandOptions = Array.from(new Set(
+    localProjects.map(p => (p.category ?? '').trim()).filter(Boolean)
+  )).sort()
+
+  const lateCount = localProjects.filter(p => isRunningLate(p)).length
 
   const activeFilter = FILTERS.find(f => f.label === filter) ?? FILTERS[0]
   let filtered = localProjects.filter(p => activeFilter.match(p.status ?? ''))
@@ -38,6 +48,12 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
     filtered = filtered.filter(p => projectFeedbackBucket(p) === feedbackParam)
   } else if (feedbackParam === 'all') {
     filtered = filtered.filter(p => projectFeedbackBucket(p) !== null)
+  }
+  if (brand !== 'All') {
+    filtered = filtered.filter(p => (p.category ?? '').trim() === brand)
+  }
+  if (lateOnly) {
+    filtered = filtered.filter(p => isRunningLate(p))
   }
   const selectedProject = selected ? localProjects.find(p => p.id === selected) : null
 
@@ -85,7 +101,7 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
           </div>
           <h1 className="text-2xl font-extrabold">Projects</h1>
         </div>
-        <div className="flex gap-2 mb-5 flex-wrap">
+        <div className="flex gap-2 mb-3 flex-wrap items-center">
           {FILTERS.map(f => (
             <button key={f.label} onClick={() => setFilter(f.label)}
               className={`px-3.5 py-1.5 rounded-full border-[1.5px] text-[12.5px] font-semibold cursor-pointer transition-colors ${
@@ -95,7 +111,29 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
               {f.label}
             </button>
           ))}
+          <button onClick={() => setLateOnly(v => !v)}
+            className={`px-3.5 py-1.5 rounded-full border-[1.5px] text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              lateOnly ? 'text-white border-[#D42020]' : 'border-[#e8e6e3] text-gray-500 hover:border-gray-300 bg-white'
+            }`}
+            style={lateOnly ? { background: '#D42020' } : {}}>
+            ⏱ Running late{lateCount > 0 && !lateOnly ? ` · ${lateCount}` : ''}
+          </button>
         </div>
+        {brandOptions.length > 0 && (
+          <div className="flex items-center gap-2 mb-5 flex-wrap">
+            <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Brand / Business unit</label>
+            <select value={brand} onChange={e => setBrand(e.target.value)}
+              className="px-3 py-1.5 border-[1.5px] border-[#e8e6e3] rounded-lg text-[12.5px] font-semibold bg-white outline-none focus:border-[#D42020] cursor-pointer">
+              <option value="All">All brands</option>
+              {brandOptions.map(b => <option key={b} value={b}>{b}</option>)}
+            </select>
+            {brand !== 'All' && (
+              <button onClick={() => setBrand('All')} className="text-[12px] font-semibold text-gray-500 hover:text-[#D42020] cursor-pointer">
+                Clear ✕
+              </button>
+            )}
+          </div>
+        )}
         {feedbackParam && FEEDBACK_FILTER_LABEL[feedbackParam] && (
           <div className="flex items-center gap-2 mb-4 px-3.5 py-2 rounded-lg border-[1.5px]" style={{ borderColor: '#D42020', background: 'rgba(212,32,32,0.05)' }}>
             <span className="text-[12.5px] font-semibold" style={{ color: '#D42020' }}>
@@ -107,32 +145,50 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
             </button>
           </div>
         )}
+        {filtered.length === 0 && (
+          <div className="text-center py-12 text-gray-400 text-[13.5px]">
+            No projects match the current filters.
+          </div>
+        )}
         <div className="flex flex-col gap-2.5">
-          {filtered.map(p => (
-            <Card key={p.id} onClick={() => setSelected(selected === p.id ? null : p.id)}
-              className={selected === p.id ? '!border-[#D42020] !border-[1.5px] !bg-red-50/30' : ''}>
-              <div className="flex items-start gap-2.5 mb-2.5">
-                <div className="flex-1">
-                  <div className="text-[15px] font-bold mb-1.5">{p.name}</div>
-                  <div className="flex gap-2 items-center flex-wrap">
-                    <StatusBadge status={p.status} />
-                    <PriorityTag priority={p.priority} />
-                    <span className="text-xs text-gray-400">{p.category}</span>
-                    {p.companies && <span className="text-xs text-gray-400">· {p.companies.name}</span>}
+          {filtered.map(p => {
+            const late = isRunningLate(p)
+            const friendly = clientFriendlyStatus(p.status)
+            return (
+              <Card key={p.id} onClick={() => setSelected(selected === p.id ? null : p.id)}
+                className={`${selected === p.id ? '!border-[#D42020] !border-[1.5px] !bg-red-50/30' : ''} ${late && selected !== p.id ? '!border-l-[3px] !border-l-[#D42020]' : ''}`}>
+                <div className="flex items-start gap-2.5 mb-2.5">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[15px] font-bold mb-1 truncate">{p.name}</div>
+                    {p.category && (
+                      <div className="text-[12px] font-semibold text-gray-500 mb-1.5">{p.category}</div>
+                    )}
+                    <div className="flex gap-2 items-center flex-wrap">
+                      <StatusBadge status={friendly} />
+                      <PriorityTag priority={p.priority} />
+                      {late && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'rgba(212,32,32,0.12)', color: '#D42020' }}>
+                          ⏱ Running late
+                        </span>
+                      )}
+                      {p.companies && <span className="text-xs text-gray-400">· {p.companies.name}</span>}
+                    </div>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <div className="text-[22px] font-extrabold" style={{ color: p.progress === 100 ? '#22a861' : '#1a1a1a' }}>{p.progress}%</div>
+                    <div className={`text-[11px] ${late ? 'font-semibold' : 'text-gray-400'}`} style={late ? { color: '#D42020' } : undefined}>
+                      Due {formatDate(p.due_date, { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </div>
                   </div>
                 </div>
-                <div className="text-right">
-                  <div className="text-[22px] font-extrabold" style={{ color: p.progress === 100 ? '#22a861' : '#1a1a1a' }}>{p.progress}%</div>
-                  <div className="text-[11px] text-gray-400">Due {formatDate(p.due_date, { day: 'numeric', month: 'short' })}</div>
+                <ProgressBar value={p.progress} height={4} />
+                <div className="flex justify-between mt-2.5 text-xs text-gray-400">
+                  <span>{p.tasks?.filter((t: any) => isCompleted(t.status)).length ?? 0}/{p.tasks?.length ?? 0} tasks</span>
+                  {p.profiles && <span>PM: {p.profiles.name?.split(' ')[0]}</span>}
                 </div>
-              </div>
-              <ProgressBar value={p.progress} height={4} />
-              <div className="flex justify-between mt-2.5 text-xs text-gray-400">
-                <span>{p.tasks?.filter((t: any) => isCompleted(t.status)).length ?? 0}/{p.tasks?.length ?? 0} tasks</span>
-                {p.profiles && <span>PM: {p.profiles.name?.split(' ')[0]}</span>}
-              </div>
-            </Card>
-          ))}
+              </Card>
+            )
+          })}
         </div>
       </div>
 
