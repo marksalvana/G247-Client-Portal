@@ -127,10 +127,12 @@ export function clientFriendlyStatus(status: string | null | undefined): string 
 }
 
 // A project is "running late" when its due date has passed and it isn't
-// already completed.
-export function isRunningLate(project: { due_date?: string | null; status?: string | null }): boolean {
+// already completed (either by status or by sitting in a Completed /
+// Archived Monday group).
+export function isRunningLate(project: { due_date?: string | null; status?: string | null; category?: string | null }): boolean {
   if (!project?.due_date) return false
   if (isCompleted(project.status ?? '')) return false
+  if (isCompletedOrArchivedGroup(project.category)) return false
   const due = new Date(project.due_date)
   if (Number.isNaN(due.getTime())) return false
   const today = new Date()
