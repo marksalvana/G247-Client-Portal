@@ -156,6 +156,15 @@ export function isOnHoldGroup(category: string | null | undefined) {
   return category.toLowerCase().includes('on hold')
 }
 
+// Projects that live in Monday groups titled "Completed" / "Archived"
+// (or any name containing those words) only appear under the Completed
+// filter — they're hidden from Active and All.
+export function isCompletedOrArchivedGroup(category: string | null | undefined) {
+  if (!category) return false
+  const c = category.toLowerCase()
+  return c.includes('complet') || c.includes('archiv')
+}
+
 // The "current" subitem of a project is the first non-completed, non-deleted task.
 // Used by the client dashboard summary cards to classify a project by the subitem
 // it is currently waiting on.

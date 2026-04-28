@@ -9,12 +9,14 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { Btn } from '@/components/ui/form'
 import { Avatar } from '@/components/ui/avatar'
 import { formatDate } from '@/lib/utils'
-import { isCompleted, isRunningLate, clientFriendlyStatus, projectFeedbackBucket } from '@/lib/monday/helpers'
+import { isCompleted, isCompletedOrArchivedGroup, isRunningLate, clientFriendlyStatus, projectFeedbackBucket } from '@/lib/monday/helpers'
 
-const FILTERS: { label: string; match: (status: string) => boolean }[] = [
-  { label: 'All',         match: () => true },
-  { label: 'Active',      match: (s) => !isCompleted(s) },
-  { label: 'Completed',   match: (s) => isCompleted(s) },
+// Projects in Monday "Completed" / "Archived" groups are hidden from
+// Active + All — they should only surface under Completed.
+const FILTERS: { label: string; match: (project: any) => boolean }[] = [
+  { label: 'All',         match: (p) => !isCompletedOrArchivedGroup(p.category) },
+  { label: 'Active',      match: (p) => !isCompletedOrArchivedGroup(p.category) && !isCompleted(p.status ?? '') },
+  { label: 'Completed',   match: (p) => isCompletedOrArchivedGroup(p.category) || isCompleted(p.status ?? '') },
 ]
 
 const FEEDBACK_FILTER_LABEL: Record<string, string> = {
@@ -43,7 +45,7 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
   const lateCount = localProjects.filter(p => isRunningLate(p)).length
 
   const activeFilter = FILTERS.find(f => f.label === filter) ?? FILTERS[0]
-  let filtered = localProjects.filter(p => activeFilter.match(p.status ?? ''))
+  let filtered = localProjects.filter(p => activeFilter.match(p))
   if (feedbackParam === 'quote' || feedbackParam === 'approve') {
     filtered = filtered.filter(p => projectFeedbackBucket(p) === feedbackParam)
   } else if (feedbackParam === 'all') {
