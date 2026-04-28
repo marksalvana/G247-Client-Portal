@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Modal } from '@/components/ui/modal'
@@ -8,25 +8,6 @@ import { Field, Input, Textarea, Select, Btn } from '@/components/ui/form'
 
 const FILLOUT_FORM_ID = 'wLhkQm3Y7vus'
 const FILLOUT_CATEGORY = 'Advertising & Collateral'
-
-// Try every known Fillout JS hook, then fall back to clicking the inner
-// button that the embed script renders inside our trigger div. We do this
-// inside a short retry loop because the embed script attaches to new
-// elements asynchronously via a MutationObserver.
-function launchFilloutPopup(root: HTMLElement, attempt = 0) {
-  const w = window as any
-  const api = w?.Fillout ?? w?.fillout
-  if (api && typeof api.openPopup === 'function') {
-    try {
-      api.openPopup({ id: FILLOUT_FORM_ID, size: 'medium', inheritParameters: true })
-      return
-    } catch { /* fall through to DOM-click fallback */ }
-  }
-  const btn = root.querySelector('button, a[role="button"]') as HTMLElement | null
-  if (btn) { btn.click(); return }
-  if (attempt >= 30) return
-  setTimeout(() => launchFilloutPopup(root, attempt + 1), 150)
-}
 
 const REQUEST_TYPES = [
   { id: 'new_project',    label: 'New Project / Brief', icon: '◆' },
@@ -49,18 +30,9 @@ export function NewRequestModal({ company, profile, onClose, defaultType }: {
   const [category, setCategory] = useState('')
   const [dueDate, setDueDate]   = useState('')
   const [loading, setLoading]   = useState(false)
-  const filloutTriggerRef = useRef<HTMLDivElement>(null)
-
   const handleCategoryChange = (value: string) => {
     setCategory(value)
   }
-
-  // Auto-launch the Fillout popup once the embed-wired button is in the DOM.
-  useEffect(() => {
-    if (category !== FILLOUT_CATEGORY) return
-    if (!filloutTriggerRef.current) return
-    launchFilloutPopup(filloutTriggerRef.current)
-  }, [category])
 
   const handleSubmit = async () => {
     if (!title.trim() || !desc.trim()) return
@@ -112,9 +84,6 @@ export function NewRequestModal({ company, profile, onClose, defaultType }: {
         </div>
       ) : (
         <div className="px-7 py-5 flex flex-col gap-3.5">
-          <Field label="Title" required>
-            <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Brief, clear title" />
-          </Field>
           {type === 'new_project' && (
             <Field label="Category">
               <Select value={category} onChange={e => handleCategoryChange(e.target.value)}>
@@ -124,47 +93,53 @@ export function NewRequestModal({ company, profile, onClose, defaultType }: {
             </Field>
           )}
 
-          {category === FILLOUT_CATEGORY && type === 'new_project' && (
-            <div className="bg-red-50/50 border-[1.5px] border-red-100 rounded-xl p-5 mt-1">
-              <div className="font-bold text-[15px] mb-1.5">Advertising & Collateral brief</div>
-              <p className="text-[13px] text-gray-500 mb-3.5 leading-relaxed">
-                This category uses our detailed brief form. It should have opened automatically — if not, click the button below.
-              </p>
-              <div
-                ref={filloutTriggerRef}
-                data-fillout-id={FILLOUT_FORM_ID}
-                data-fillout-embed-type="popup"
-                data-fillout-dynamic-resize
-                data-fillout-button-color="#D42020"
-                data-fillout-inherit-parameters
-                data-fillout-popup-size="medium"
-              />
-            </div>
+          {category === FILLOUT_CATEGORY && type === 'new_project' ? (
+            <>
+              <div className="rounded-xl border-[1.5px] border-[#e8e6e3] overflow-hidden">
+                <div
+                  key={category}
+                  style={{ width: '100%', height: 500 }}
+                  data-fillout-id={FILLOUT_FORM_ID}
+                  data-fillout-embed-type="standard"
+                  data-fillout-inherit-parameters
+                  data-fillout-dynamic-resize
+                />
+              </div>
+              <div className="flex justify-end pt-1">
+                <Btn variant="secondary" onClick={onClose}>Close</Btn>
+              </div>
+            </>
+          ) : (
+            <>
+              <Field label="Title" required>
+                <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Brief, clear title" />
+              </Field>
+              <Field label="Description" required>
+                <Textarea value={desc} onChange={e => setDesc(e.target.value)} placeholder="Describe what you need…" rows={4} />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Priority">
+                  <Select value={priority} onChange={e => setPriority(e.target.value)}>
+                    {['High','Medium','Low'].map(o => <option key={o} value={o}>{o}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Desired Due Date">
+                  <Input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+                </Field>
+              </div>
+              {type === 'fast_track' && (
+                <div className="bg-amber-50 border-[1.5px] border-amber-200 rounded-lg px-3 py-2.5 text-[13px] text-amber-800">
+                  ⚡ Fast Track requests carry a 20% surcharge. Typical turnaround: 24–48 hours, subject to PM approval.
+                </div>
+              )}
+              <div className="flex justify-end gap-2.5 pt-1">
+                <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
+                <Btn onClick={handleSubmit} disabled={loading || !title.trim()}>
+                  {loading ? 'Submitting…' : 'Submit Request'}
+                </Btn>
+              </div>
+            </>
           )}
-          <Field label="Description" required>
-            <Textarea value={desc} onChange={e => setDesc(e.target.value)} placeholder="Describe what you need…" rows={4} />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Priority">
-              <Select value={priority} onChange={e => setPriority(e.target.value)}>
-                {['High','Medium','Low'].map(o => <option key={o} value={o}>{o}</option>)}
-              </Select>
-            </Field>
-            <Field label="Desired Due Date">
-              <Input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
-            </Field>
-          </div>
-          {type === 'fast_track' && (
-            <div className="bg-amber-50 border-[1.5px] border-amber-200 rounded-lg px-3 py-2.5 text-[13px] text-amber-800">
-              ⚡ Fast Track requests carry a 20% surcharge. Typical turnaround: 24–48 hours, subject to PM approval.
-            </div>
-          )}
-          <div className="flex justify-end gap-2.5 pt-1">
-            <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
-            <Btn onClick={handleSubmit} disabled={loading || !title.trim()}>
-              {loading ? 'Submitting…' : 'Submit Request'}
-            </Btn>
-          </div>
         </div>
       )}
     </Modal>
