@@ -37,9 +37,13 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
   const [localProjects, setLocalProjects] = useState(projects)
 
   // Distinct brand / business-unit values, taken from each project's
-  // Monday "Brands" column (synced into projects.brand).
+  // Monday "Brands" column. The Monday cell can hold multiple brands as
+  // a comma-separated string (e.g. "Betadine, Durotuss") — split them so
+  // each appears as its own filter option.
   const brandOptions = Array.from(new Set(
-    localProjects.map(p => (p.brand ?? '').trim()).filter(Boolean)
+    localProjects.flatMap(p =>
+      (p.brand ?? '').split(',').map((b: string) => b.trim()).filter(Boolean)
+    )
   )).sort()
 
   const lateCount = localProjects.filter(p => isRunningLate(p)).length
@@ -52,7 +56,9 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
     filtered = filtered.filter(p => projectFeedbackBucket(p) !== null)
   }
   if (brand !== 'All') {
-    filtered = filtered.filter(p => (p.brand ?? '').trim() === brand)
+    filtered = filtered.filter(p =>
+      (p.brand ?? '').split(',').map((b: string) => b.trim()).includes(brand)
+    )
   }
   if (lateOnly) {
     filtered = filtered.filter(p => isRunningLate(p))
