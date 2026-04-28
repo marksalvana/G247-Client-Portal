@@ -96,16 +96,23 @@ export function NewRequestModal({ company, profile, onClose, defaultType }: {
           {category === FILLOUT_CATEGORY && type === 'new_project' ? (
             <>
               <div className="rounded-xl border-[1.5px] border-[#e8e6e3] overflow-hidden">
-                <div
-                  key={category}
-                  style={{ width: '100%', height: 500 }}
-                  data-fillout-id={FILLOUT_FORM_ID}
-                  data-fillout-embed-type="standard"
-                  data-fillout-inherit-parameters
-                  data-fillout-dynamic-resize
+                <iframe
+                  src={`https://forms.fillout.com/t/${FILLOUT_FORM_ID}`}
+                  title="Advertising & Collateral brief"
+                  style={{ width: '100%', height: 560, border: 'none', display: 'block' }}
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
                 />
               </div>
-              <div className="flex justify-end pt-1">
+              <div className="flex items-center justify-between pt-1">
+                <a
+                  href={`https://forms.fillout.com/t/${FILLOUT_FORM_ID}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[12.5px] font-semibold text-[#D42020] hover:underline"
+                >
+                  Open in new tab ↗
+                </a>
                 <Btn variant="secondary" onClick={onClose}>Close</Btn>
               </div>
             </>

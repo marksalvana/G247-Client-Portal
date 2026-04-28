@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { DM_Sans } from 'next/font/google'
-import Script from 'next/script'
 import './globals.css'
 
 const dmSans = DM_Sans({
@@ -23,10 +22,7 @@ export const viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${dmSans.variable} h-full`} style={{ fontFamily: 'var(--font-dm-sans), DM Sans, sans-serif' }}>
-      <body className="h-full">
-        {children}
-        <Script src="https://server.fillout.com/embed/v1/" strategy="afterInteractive" />
-      </body>
+      <body className="h-full">{children}</body>
     </html>
   )
 }
