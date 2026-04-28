@@ -44,11 +44,15 @@ function subitemColumns(sub: any, fallback: any[]): any[] {
   return Array.isArray(cols) && cols.length > 0 ? cols : fallback
 }
 
-export function computeProgress(item: any, columns: any[], statusText: string): number {
+export function computeProgress(item: any, columns: any[], statusText: string, subColumns?: any[]): number {
   const subs = item.subitems ?? []
   if (subs.length > 0) {
     const done = subs.filter((s: any) => {
-      const subCols = subitemColumns(s, columns)
+      // Prefer the subitem board's columns (passed in by the sync) since
+      // they have the right column IDs for matching the subitem's
+      // column_values. Fall back to whatever columns the subitem carries
+      // inline, then to the parent board as a last resort.
+      const subCols = (subColumns && subColumns.length > 0) ? subColumns : subitemColumns(s, columns)
       if (extractCompletedCheckbox(s, subCols)) return true
       const t = (extractColumnValue(s, subCols, 'color') ?? '').toLowerCase()
       return t === 'done' || t.includes('complet')
@@ -61,7 +65,7 @@ export function computeProgress(item: any, columns: any[], statusText: string): 
   return 0
 }
 
-export function normalizeMondayItem(item: any, columns: any[], companyId?: string) {
+export function normalizeMondayItem(item: any, columns: any[], companyId?: string, subColumns?: any[]) {
   const status  = extractColumnValue(item, columns, 'color') ?? ''
   const dueDate = extractColumnValue(item, columns, 'date')
   const assignee = extractColumnValue(item, columns, 'multiple-person')
@@ -74,10 +78,10 @@ export function normalizeMondayItem(item: any, columns: any[], companyId?: strin
     status,
     brand,
     category:   item.group?.title ?? '',
-    progress:   computeProgress(item, columns, status),
+    progress:   computeProgress(item, columns, status, subColumns),
     due_date:   dueDate,
     tasks:      (item.subitems ?? []).map((s: any) => {
-      const subCols = subitemColumns(s, columns)
+      const subCols = (subColumns && subColumns.length > 0) ? subColumns : subitemColumns(s, columns)
       const checked = extractCompletedCheckbox(s, subCols)
       const rawStatus = extractColumnValue(s, subCols, 'color') ?? ''
       return {

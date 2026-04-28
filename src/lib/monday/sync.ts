@@ -157,7 +157,7 @@ async function upsertPage(
   const now = new Date().toISOString()
 
   const projectRows = items.map((item: any) => {
-    const normalized = normalizeMondayItem(item, columns, companyId)
+    const normalized = normalizeMondayItem(item, columns, companyId, subColumns)
     const status = normalized.status || 'Not Started'
     // Roll archived Monday items + completed statuses into a single
     // 'archived' bucket so UI queries can skip them with a single filter.
@@ -298,10 +298,10 @@ export async function syncItemSubitems(projectId: string): Promise<{ project_id:
   // Recompute project.progress from the freshly synced subitems so the
   // progress bars stop showing the coarse 0/50/100 fallback from the
   // items-only Phase 1 pass.
-  const totalActive = taskRows.filter((t: any) => t.monday_state === 'active').length
-  const doneActive  = taskRows.filter((t: any) => t.monday_state === 'archived' || (t.monday_state === 'active' && isCompleted(t.status))).length
-  const total = totalActive + doneActive
-  const progress = total > 0 ? Math.round((doneActive / total) * 100) : 0
+  const visible = taskRows.filter((t: any) => t.monday_state !== 'deleted')
+  const total = visible.length
+  const done = visible.filter((t: any) => isCompleted(t.status)).length
+  const progress = total > 0 ? Math.round((done / total) * 100) : 0
   await supabase.from('projects').update({ progress }).eq('id', projectId)
 
   return { project_id: projectId, tasks_upserted: count ?? taskRows.length }
@@ -362,7 +362,7 @@ async function syncOneCompany(
 
   // 1. Bulk upsert all projects, return id + monday_item_id so we can link subitems
   const projectRows = items.map((item: any) => {
-    const normalized = normalizeMondayItem(item, columns, companyId)
+    const normalized = normalizeMondayItem(item, columns, companyId, subColumns)
     const status = normalized.status || 'Not Started'
     const rawState = item.state ?? 'active'
     const effectiveState =
