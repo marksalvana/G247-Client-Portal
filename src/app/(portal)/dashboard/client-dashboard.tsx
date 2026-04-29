@@ -118,10 +118,10 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
           <Card>
             <div className="text-[15px] font-bold mb-3.5">Quick Actions</div>
             {[
-              { label: 'New Project Brief',        href: '/requests?type=new_project', icon: '◆' },
-              { label: 'Website Change (BugHerd)', href: '/sites',                      icon: '⬡' },
-              { label: 'Email Briefing',           href: '/requests?type=email_brief',  icon: '◉' },
-              { label: 'Fast Track Request',       href: '/requests?type=fast_track',   icon: '▲' },
+              { label: 'New Request',              href: '/requests',                          icon: '◆' },
+              { label: 'Website Change (BugHerd)', href: '/sites',                              icon: '⬡' },
+              { label: 'Email Briefing',           href: '/requests?type=approved_emails',      icon: '◉' },
+              { label: 'Cat Ad',                   href: '/requests?type=cat_ads',              icon: '▲' },
             ].map(a => (
               <Link key={a.label} href={a.href}
                 className="flex items-center gap-2.5 w-full px-3 py-2.5 mb-1.5 border-[1.5px] border-[#e8e6e3] rounded-lg text-[13.5px] font-medium hover:border-[#D42020] hover:text-[#D42020] transition-colors">

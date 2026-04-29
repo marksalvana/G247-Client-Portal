@@ -9,6 +9,15 @@ import { StatusBadge, PriorityTag } from '@/components/ui/badge'
 import { Btn, Select, EmptyState } from '@/components/ui/form'
 import { NewRequestModal } from './new-request-modal'
 import { formatDate } from '@/lib/utils'
+import { requestTypeLabel } from '@/lib/request-types'
+
+function FastTrackPill() {
+  return (
+    <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'rgba(212,32,32,0.12)', color: '#D42020' }}>
+      ⚡ Fast Track
+    </span>
+  )
+}
 
 export function RequestsPageClient({ profile, company, requests }: {
   profile: any
@@ -49,13 +58,16 @@ export function RequestsPageClient({ profile, company, requests }: {
               <div className="flex flex-col gap-3">
                 {localRequests.filter(r => r.company_id === profile.company_id).map(r => (
                   <Card key={r.id}>
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="text-[14px] font-bold mb-1">{r.title}</div>
-                        <div className="text-xs text-gray-400 mb-2">{formatDate(r.created_at)} · <span className="capitalize">{r.type.replace(/_/g,' ')}</span></div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
+                          <span className="text-[14px] font-bold">{r.title}</span>
+                          {r.fast_track && <FastTrackPill />}
+                        </div>
+                        <div className="text-xs text-gray-400 mb-2">{formatDate(r.created_at)} · {requestTypeLabel(r.type)}</div>
                         <div className="text-[13px] text-gray-600">{r.description}</div>
                       </div>
-                      <div className="flex items-center gap-2 flex-shrink-0 ml-4">
+                      <div className="flex items-center gap-2 flex-shrink-0">
                         <PriorityTag priority={r.priority} />
                         <StatusBadge status={r.status} />
                       </div>
@@ -91,14 +103,15 @@ export function RequestsPageClient({ profile, company, requests }: {
           {localRequests.map(r => (
             <Card key={r.id}>
               <div className="flex items-start gap-3.5">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2.5 mb-1.5">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2.5 mb-1.5 flex-wrap">
                     <span className="text-[15px] font-bold">{r.title}</span>
                     <StatusBadge status={r.status} />
                     <PriorityTag priority={r.priority} />
+                    {r.fast_track && <FastTrackPill />}
                   </div>
                   <div className="text-[13px] text-gray-400 mb-2">
-                    {r.companies?.name} · {r.profiles?.name} · {formatDate(r.created_at)} · <span className="capitalize font-medium">{r.type.replace(/_/g,' ')}</span>
+                    {r.companies?.name} · {r.profiles?.name} · {formatDate(r.created_at)} · <span className="font-medium">{requestTypeLabel(r.type)}</span>
                   </div>
                   <div className="text-[13.5px] text-gray-600">{r.description}</div>
                 </div>
