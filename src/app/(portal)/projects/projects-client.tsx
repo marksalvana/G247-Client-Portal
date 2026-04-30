@@ -102,7 +102,7 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
   return (
     <div className="flex flex-col md:flex-row h-full overflow-hidden">
       {/* List — hidden on mobile when a project is open */}
-      <div className={`${selected ? 'hidden md:block md:w-[420px]' : 'w-full'} flex-shrink-0 p-4 md:p-7 overflow-y-auto md:border-r border-[#e8e6e3] transition-all`}>
+      <div className={`${selected ? 'hidden md:block md:w-[420px] md:flex-none' : 'w-full flex-1 min-h-0 md:flex-none'} p-4 md:p-7 overflow-y-auto overscroll-contain md:border-r border-[#e8e6e3] transition-all`}>
         <div className="mb-6">
           <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>
             {isAdmin ? (profile.role === 'superadmin' ? 'Superadmin' : 'Project Manager') : ''}
@@ -206,7 +206,7 @@ export function ProjectsClient({ profile, projects }: { profile: any; projects: 
 
       {/* Detail panel */}
       {selectedProject && (
-        <div className="flex-1 overflow-y-auto p-4 md:p-7">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-7">
           <div className="flex justify-between items-start mb-5">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-[1.1px] mb-1" style={{ color: '#D42020' }}>{selectedProject.category}</div>
