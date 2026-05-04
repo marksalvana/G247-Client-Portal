@@ -246,3 +246,17 @@ export async function updateItemStatus(boardId: string, itemId: string, columnId
   `, { boardId, itemId, columnId, value: JSON.stringify({ label: value }) })
   return data?.change_column_value
 }
+
+// Set a status column by the index of one of its labels (more robust than
+// label-by-text when the label string is uncertain). Use updateItemStatus when
+// you know the exact label text.
+export async function updateItemStatusByIndex(boardId: string, itemId: string, columnId: string, index: number) {
+  const data = await mondayQuery(`
+    mutation ($boardId: ID!, $itemId: ID!, $columnId: String!, $value: JSON!) {
+      change_column_value(board_id: $boardId, item_id: $itemId, column_id: $columnId, value: $value) {
+        id
+      }
+    }
+  `, { boardId, itemId, columnId, value: JSON.stringify({ index }) })
+  return data?.change_column_value
+}

@@ -27,6 +27,83 @@ type SyncStats = {
   boards: BoardReport[]
 }
 
+// ── Row builders (shared by paged + legacy sync) ───────────────────────────
+
+function buildProjectRow(item: any, columns: any[], subColumns: any[], companyId: string, now: string) {
+  const normalized = normalizeMondayItem(item, columns, companyId, subColumns)
+  const status = normalized.status || 'Not Started'
+  const rawState = item.state ?? 'active'
+  const effectiveState =
+    rawState === 'deleted'  ? 'deleted'
+    : rawState === 'archived' ? 'archived'
+    : isCompleted(status)     ? 'archived'
+    : 'active'
+  return {
+    company_id:              companyId,
+    monday_item_id:          item.id,
+    monday_state:            effectiveState,
+    name:                    normalized.name,
+    status,
+    stage:                   normalized.stage,
+    fast_track:              normalized.fast_track,
+    business_unit:           normalized.business_unit,
+    brand:                   normalized.brand,
+    category:                normalized.category,
+    p_kick_off:              normalized.p_kick_off,
+    next_c_review_date:      normalized.next_c_review_date,
+    est_end_date:            normalized.est_end_date,
+    current_stage_eta:       normalized.current_stage_eta,
+    current_stage:           normalized.current_stage,
+    est_hours_to_complete:   normalized.est_hours_to_complete,
+    project_email:           normalized.project_email,
+    fc_end_month_a:          normalized.fc_end_month_a,
+    fc_end_month_b:          normalized.fc_end_month_b,
+    c_approval_status:       normalized.c_approval_status,
+    c_approval_files:        normalized.c_approval_files,
+    client_submission_files: normalized.client_submission_files,
+    q_files:                 normalized.q_files,
+    contact_name:            normalized.contact_name,
+    progress:                normalized.progress,
+    last_synced_at:          now,
+  }
+}
+
+function buildTaskRows(
+  items: any[],
+  parentColumns: any[],
+  subColumns: any[],
+  projectIdByMondayId: Map<string, string>,
+  now: string,
+) {
+  const taskRows: any[] = []
+  const seenSubitemIds: string[] = []
+  for (const item of items) {
+    const parentId = projectIdByMondayId.get(item.id)
+    if (!parentId) continue
+    for (const sub of item.subitems ?? []) {
+      seenSubitemIds.push(sub.id)
+      const n = normalizeMondaySubitem(sub, parentColumns, subColumns)
+      const status = n.status || 'Not Started'
+      const rawState = sub.state ?? 'active'
+      const effectiveState =
+        rawState === 'deleted'  ? 'deleted'
+        : rawState === 'archived' ? 'archived'
+        : 'active'
+      taskRows.push({
+        project_id:        parentId,
+        monday_subitem_id: sub.id,
+        monday_state:      effectiveState,
+        name:              n.name,
+        status,
+        last_synced_at:    now,
+      })
+    }
+  }
+  return { taskRows, seenSubitemIds }
+}
+
+// ── syncAllBoards (kept for backwards compat / local invocation) ───────────
+
 export async function syncAllBoards(): Promise<SyncStats> {
   const supabase = adminClient()
   const stats: SyncStats = { companies_linked: 0, companies_synced: 0, projects_upserted: 0, tasks_upserted: 0, errors: [], boards: [] }
@@ -52,10 +129,8 @@ export async function syncAllBoards(): Promise<SyncStats> {
   return stats
 }
 
-// Sync a single page of items for one company. Designed to fit inside a
-// single Vercel function invocation (60s) regardless of total board size —
-// the caller loops this, feeding `cursor` from the previous page until
-// null is returned.
+// ── Paged sync (browser-driven) ────────────────────────────────────────────
+
 export type PageResult = {
   company_id: string
   board_id: string
@@ -94,13 +169,6 @@ export async function syncCompanyPage(companyId: string, cursor: string | null):
 
   result.board_id = company.monday_board_id
 
-  // Board columns are carried through from the first page (when cursor is
-  // null) and reused across pages via a dedicated lookup — see syncOnePage.
-  // For simplicity we refetch the board head each time when cursor is null,
-  // and use `next_items_page` for subsequent pages. The `columns` array is
-  // only needed when cursor is null; on subsequent pages the parent-item
-  // status is looked up against whatever columns came back with the items
-  // (Monday includes enough in column_values for our extractors).
   let columns: any[] = []
   let subColumns: any[] = []
   let items: any[] = []
@@ -112,7 +180,6 @@ export async function syncCompanyPage(companyId: string, cursor: string | null):
       getSubitemBoardColumns(company.monday_board_id).catch(() => []),
     ])
     if (!board) {
-      // Board not found / no access. Treat as done so the caller stops.
       result.done = true
       return result
     }
@@ -156,30 +223,7 @@ async function upsertPage(
 ) {
   const now = new Date().toISOString()
 
-  const projectRows = items.map((item: any) => {
-    const normalized = normalizeMondayItem(item, columns, companyId, subColumns)
-    const status = normalized.status || 'Not Started'
-    // Roll archived Monday items + completed statuses into a single
-    // 'archived' bucket so UI queries can skip them with a single filter.
-    const rawState = item.state ?? 'active'
-    const effectiveState =
-      rawState === 'deleted' ? 'deleted'
-      : rawState === 'archived' ? 'archived'
-      : isCompleted(status) ? 'archived'
-      : 'active'
-    return {
-      company_id:     companyId,
-      monday_item_id: item.id,
-      monday_state:   effectiveState,
-      name:           normalized.name,
-      status,
-      brand:          normalized.brand || null,
-      category:       normalized.category,
-      progress:       normalized.progress,
-      due_date:       normalized.due_date || null,
-      last_synced_at: now,
-    }
-  })
+  const projectRows = items.map(it => buildProjectRow(it, columns, subColumns, companyId, now))
 
   const { data: projects, error: projErr } = await supabase
     .from('projects')
@@ -193,39 +237,10 @@ async function upsertPage(
 
   result.projects_upserted += projects?.length ?? 0
 
-  // Inline subitem upsert: ITEM_FRAGMENT now carries subitems, so tasks
-  // flow through the same page-by-page sync instead of needing a separate
-  // sweep. The per-project subitems endpoint still exists as a targeted
-  // refresh path.
   const projectIdByMondayId = new Map<string, string>()
   for (const p of projects ?? []) projectIdByMondayId.set(p.monday_item_id, p.id)
 
-  const taskRows: any[] = []
-  for (const item of items) {
-    const parentId = projectIdByMondayId.get(item.id)
-    if (!parentId) continue
-    for (const sub of item.subitems ?? []) {
-      const n = normalizeMondaySubitem(sub, columns, subColumns)
-      const status = n.status || 'Not Started'
-      const rawState = sub.state ?? 'active'
-      // Only mirror Monday's own state. Completed subitems stay visible
-      // so the project detail view can show full task history + progress.
-      const effectiveState =
-        rawState === 'deleted' ? 'deleted'
-        : rawState === 'archived' ? 'archived'
-        : 'active'
-      taskRows.push({
-        project_id:        parentId,
-        monday_subitem_id: sub.id,
-        monday_state:      effectiveState,
-        name:              n.name,
-        status,
-        due_date:          n.due_date || null,
-        last_synced_at:    now,
-      })
-    }
-  }
-
+  const { taskRows } = buildTaskRows(items, columns, subColumns, projectIdByMondayId, now)
   if (taskRows.length > 0) {
     const { error: taskErr, count } = await supabase
       .from('tasks')
@@ -235,9 +250,8 @@ async function upsertPage(
   }
 }
 
-// Sync subitems for a single project (Monday item). Called after the main
-// items-only sync to backfill tasks without inflating the main response
-// payload. Caller is expected to supply projectId from Supabase.
+// ── Per-project subitem refresh (targeted) ─────────────────────────────────
+
 export async function syncItemSubitems(projectId: string): Promise<{ project_id: string; tasks_upserted: number; error?: string }> {
   const supabase = adminClient()
 
@@ -273,9 +287,8 @@ export async function syncItemSubitems(projectId: string): Promise<{ project_id:
     const n = normalizeMondaySubitem(sub, columns, subCols)
     const status = n.status || 'Not Started'
     const rawState = sub.state ?? 'active'
-    // Only mirror Monday's own state; leave completed subitems visible.
     const effectiveState =
-      rawState === 'deleted' ? 'deleted'
+      rawState === 'deleted'  ? 'deleted'
       : rawState === 'archived' ? 'archived'
       : 'active'
     return {
@@ -284,7 +297,6 @@ export async function syncItemSubitems(projectId: string): Promise<{ project_id:
       monday_state:      effectiveState,
       name:              n.name,
       status,
-      due_date:          n.due_date || null,
       last_synced_at:    now,
     }
   })
@@ -295,9 +307,7 @@ export async function syncItemSubitems(projectId: string): Promise<{ project_id:
 
   if (upErr) return { project_id: projectId, tasks_upserted: 0, error: upErr.message }
 
-  // Recompute project.progress from the freshly synced subitems so the
-  // progress bars stop showing the coarse 0/50/100 fallback from the
-  // items-only Phase 1 pass.
+  // Recompute project.progress from the freshly synced subitems.
   const visible = taskRows.filter((t: any) => t.monday_state !== 'deleted')
   const total = visible.length
   const done = visible.filter((t: any) => isCompleted(t.status)).length
@@ -307,8 +317,8 @@ export async function syncItemSubitems(projectId: string): Promise<{ project_id:
   return { project_id: projectId, tasks_upserted: count ?? taskRows.length }
 }
 
-// Sync a single company by id. Used by the per-company endpoint so each
-// company gets its own function budget.
+// ── Single-company sync (used by cron path + manual fan-out) ───────────────
+
 export async function syncCompanyById(companyId: string): Promise<SyncStats> {
   const supabase = adminClient()
   const stats: SyncStats = { companies_linked: 0, companies_synced: 0, projects_upserted: 0, tasks_upserted: 0, errors: [], boards: [] }
@@ -360,29 +370,7 @@ async function syncOneCompany(
 
   const now = new Date().toISOString()
 
-  // 1. Bulk upsert all projects, return id + monday_item_id so we can link subitems
-  const projectRows = items.map((item: any) => {
-    const normalized = normalizeMondayItem(item, columns, companyId, subColumns)
-    const status = normalized.status || 'Not Started'
-    const rawState = item.state ?? 'active'
-    const effectiveState =
-      rawState === 'deleted' ? 'deleted'
-      : rawState === 'archived' ? 'archived'
-      : isCompleted(status) ? 'archived'
-      : 'active'
-    return {
-      company_id:     companyId,
-      monday_item_id: item.id,
-      monday_state:   effectiveState,
-      name:           normalized.name,
-      status,
-      brand:          normalized.brand || null,
-      category:       normalized.category,
-      progress:       normalized.progress,
-      due_date:       normalized.due_date || null,
-      last_synced_at: now,
-    }
-  })
+  const projectRows = items.map((it: any) => buildProjectRow(it, columns, subColumns, companyId, now))
 
   const { data: projects, error: projErr } = await supabase
     .from('projects')
@@ -398,48 +386,18 @@ async function syncOneCompany(
   const projectIdByMondayId = new Map<string, string>()
   for (const p of projects ?? []) projectIdByMondayId.set(p.monday_item_id, p.id)
 
-  // 2. Build all task rows across every item, bulk upsert
-  const taskRows: any[] = []
-  const seenSubitemIds: string[] = []
-
-  for (const item of items) {
-    const parentId = projectIdByMondayId.get(item.id)
-    if (!parentId) continue
-    for (const sub of item.subitems ?? []) {
-      seenSubitemIds.push(sub.id)
-      const subNormalized = normalizeMondaySubitem(sub, columns, subColumns)
-      const subStatus = subNormalized.status || 'Not Started'
-      const rawSubState = sub.state ?? 'active'
-      // Only mirror Monday's own state; leave completed subitems visible.
-      const effectiveSubState =
-        rawSubState === 'deleted' ? 'deleted'
-        : rawSubState === 'archived' ? 'archived'
-        : 'active'
-      taskRows.push({
-        project_id:        parentId,
-        monday_subitem_id: sub.id,
-        monday_state:      effectiveSubState,
-        name:              subNormalized.name,
-        status:            subStatus,
-        due_date:          subNormalized.due_date || null,
-        last_synced_at:    now,
-      })
-    }
-  }
+  const { taskRows, seenSubitemIds } = buildTaskRows(items, columns, subColumns, projectIdByMondayId, now)
 
   if (taskRows.length > 0) {
     const { error: taskErr, count } = await supabase
       .from('tasks')
       .upsert(taskRows, { onConflict: 'monday_subitem_id', count: 'exact' })
 
-    if (taskErr) {
-      stats.errors.push({ company_id: companyId, message: `Tasks bulk upsert: ${taskErr.message}` })
-    } else {
-      stats.tasks_upserted += count ?? taskRows.length
-    }
+    if (taskErr) stats.errors.push({ company_id: companyId, message: `Tasks bulk upsert: ${taskErr.message}` })
+    else stats.tasks_upserted += count ?? taskRows.length
   }
 
-  // 3. Soft-delete items no longer in Monday (scoped to this company)
+  // Soft-delete items / subitems no longer in Monday.
   const seenItemIds = items.map((i: any) => i.id)
   await supabase
     .from('projects')

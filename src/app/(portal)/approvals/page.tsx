@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { ApprovalsClient } from './approvals-client'
-import { isOnHoldGroup } from '@/lib/monday/helpers'
+import { isPendingApproval } from '@/lib/monday/helpers'
 
 export default async function ApprovalsPage() {
   const supabase = await createClient()
@@ -19,14 +19,17 @@ export default async function ApprovalsPage() {
   let projectsQuery = supabase
     .from('projects')
     .select(`
-      id, name, status, category, progress, due_date, start_date, description,
-      monday_item_id, company_id,
+      id, name, status, stage, current_stage, brand, business_unit, category,
+      fast_track, contact_name, p_kick_off, next_c_review_date, est_end_date,
+      current_stage_eta, est_hours_to_complete, project_email,
+      fc_end_month_a, fc_end_month_b,
+      c_approval_status, c_approval_files, client_submission_files, q_files,
+      progress, monday_item_id, monday_state, company_id, created_at,
       companies(name),
-      tasks(id, name, status, due_date, monday_state),
-      project_comments(id, text, created_at, profiles:user_id(name, avatar_initials))
+      tasks(id, status, monday_state)
     `)
     .eq('monday_state', 'active')
-    .order('due_date', { ascending: true, nullsFirst: false })
+    .order('next_c_review_date', { ascending: true, nullsFirst: false })
 
   if (profile.role === 'pm') {
     projectsQuery = projectsQuery.eq('pm_id', user.id)
@@ -37,15 +40,19 @@ export default async function ApprovalsPage() {
 
   const [{ data: approvals }, { data: projects }] = await Promise.all([approvalsQuery, projectsQuery])
 
-  const onHoldProjects = (projects ?? [])
-    .filter(p => isOnHoldGroup(p.category))
+  // Surface only projects whose C. Approval Status is currently pending.
+  const pendingProjects = (projects ?? [])
+    .filter(p => isPendingApproval(p.c_approval_status))
     .map(p => ({
       ...p,
       tasks: (p.tasks ?? []).filter((t: any) => t.monday_state === 'active'),
-      project_comments: (p.project_comments ?? []).sort((a: any, b: any) =>
-        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-      ),
     }))
 
-  return <ApprovalsClient profile={profile} approvals={approvals ?? []} onHoldProjects={onHoldProjects} />
+  return (
+    <ApprovalsClient
+      profile={profile}
+      pendingProjects={pendingProjects}
+      legacyApprovals={approvals ?? []}
+    />
+  )
 }

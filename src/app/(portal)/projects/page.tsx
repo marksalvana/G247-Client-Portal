@@ -13,9 +13,19 @@ export default async function ProjectsPage() {
 
   let query = supabase
     .from('projects')
-    .select('*, companies(name,logo), profiles:pm_id(name,avatar_initials), tasks(id,name,status,due_date,assignee_id,monday_state,sort_order,created_at,task_comments(id,text,created_at,profiles:user_id(name,avatar_initials)))')
+    .select(`
+      id, name, status, stage, current_stage, brand, business_unit, category,
+      fast_track, contact_name, p_kick_off, next_c_review_date, est_end_date,
+      current_stage_eta, est_hours_to_complete, project_email,
+      fc_end_month_a, fc_end_month_b,
+      c_approval_status, c_approval_files, client_submission_files, q_files,
+      progress, monday_item_id, monday_state, company_id, created_at,
+      companies(name,logo),
+      profiles:pm_id(name,avatar_initials),
+      tasks(id, status, monday_state, sort_order, created_at)
+    `)
     .eq('monday_state', 'active')
-    .order('created_at', { ascending: false })
+    .order('next_c_review_date', { ascending: true, nullsFirst: false })
 
   if (profile.role === 'pm') {
     query = query.eq('pm_id', user.id)

@@ -101,7 +101,7 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
                       <span className="text-[14px] font-bold">{p.name}</span>
                       <StatusBadge status={p.status} />
                     </div>
-                    <div className="text-xs text-gray-400 mb-2">{p.category} · Due {formatDate(p.due_date, { day: 'numeric', month: 'short' })}</div>
+                    <div className="text-xs text-gray-400 mb-2">{p.category} · Due {formatDate(p.next_c_review_date ?? p.est_end_date ?? p.due_date, { day: 'numeric', month: 'short' })}</div>
                     <ProgressBar value={p.progress} height={3} />
                   </div>
                   <div className="text-right min-w-[50px]">

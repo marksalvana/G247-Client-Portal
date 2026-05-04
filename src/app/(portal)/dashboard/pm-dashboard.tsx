@@ -69,7 +69,7 @@ export function PMDashboard({ profile, projects, approvals, requests, companyPms
                   </div>
                   <ProgressBar value={p.progress} height={3} />
                   <div className="flex justify-between mt-1.5 text-xs text-gray-400">
-                    <span>Due {formatDate(p.due_date, { day: 'numeric', month: 'short' })}</span>
+                    <span>Due {formatDate(p.next_c_review_date ?? p.est_end_date ?? p.due_date, { day: 'numeric', month: 'short' })}</span>
                     <span>{doneTasks}/{totalTasks} tasks</span>
                   </div>
                 </div>

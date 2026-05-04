@@ -1,26 +1,87 @@
-export function extractColumnValue(item: any, columns: any[], type: string) {
-  const col = columns.find((c: any) => c.type === type)
-  if (!col) return null
-  return item.column_values?.find((cv: any) => cv.id === col.id)?.text ?? null
+// ─────────────────────────────────────────────────────────────────────────────
+// Monday extractors / normalisers for "Client Board Template v3i".
+// All projects + subitems flow through these helpers. We key off column
+// titles rather than column types because the template has many same-typed
+// columns (e.g. 12 status columns, 14 date columns) and "first of type" is
+// not deterministic.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type MondayFile = { name: string; url: string; ext?: string }
+
+// ── Generic column lookup ────────────────────────────────────────────────────
+
+export function findColumnByTitle(columns: any[], title: string) {
+  if (!Array.isArray(columns)) return null
+  const exact = columns.find((c: any) => c.title === title)
+  if (exact) return exact
+  const lower = title.toLowerCase()
+  return columns.find((c: any) => (c.title ?? '').toLowerCase() === lower) ?? null
 }
 
-// Lookup a column value by (case-insensitive) title match. Used for fields
-// where the Monday column's *type* isn't a reliable disambiguator — e.g.
-// boards have multiple status / dropdown columns and we only want the one
-// titled "Brand" / "Brands".
-export function extractColumnByTitle(item: any, columns: any[], titleContains: string): string | null {
-  const needle = titleContains.toLowerCase()
-  const col = columns.find((c: any) => (c.title ?? '').toLowerCase().includes(needle))
+export function findColumnByTitleContains(columns: any[], needle: string) {
+  if (!Array.isArray(columns)) return null
+  const n = needle.toLowerCase()
+  return columns.find((c: any) => (c.title ?? '').toLowerCase().includes(n)) ?? null
+}
+
+export function getCellByTitle(item: any, columns: any[], title: string) {
+  const col = findColumnByTitle(columns, title)
   if (!col) return null
-  const text = item.column_values?.find((cv: any) => cv.id === col.id)?.text ?? null
-  if (!text) return null
+  return item?.column_values?.find((cv: any) => cv.id === col.id) ?? null
+}
+
+export function getCellByColumnId(item: any, columnId: string) {
+  return item?.column_values?.find((cv: any) => cv.id === columnId) ?? null
+}
+
+export function getTextByTitle(item: any, columns: any[], title: string): string | null {
+  const cell = getCellByTitle(item, columns, title)
+  return cleanText(cell?.text)
+}
+
+function cleanText(text: any): string | null {
+  if (text === null || text === undefined) return null
   const trimmed = String(text).trim()
   return trimmed.length > 0 ? trimmed : null
 }
 
-// Monday's checkbox column returns text === "v" when ticked, "" otherwise.
-// We match the column by title (case-insensitive contains) so boards with
-// any "Completed" / "Done" style checkbox all flow through the same path.
+export function parseFiles(cell: any): MondayFile[] {
+  if (!cell?.value) return []
+  try {
+    const parsed = JSON.parse(cell.value)
+    const assets: any[] = Array.isArray(parsed?.files) ? parsed.files : Array.isArray(parsed) ? parsed : []
+    return assets
+      .map((a: any) => ({
+        name: a.name ?? a.file_name ?? a.title ?? '(file)',
+        url:  a.public_url ?? a.url ?? a.link ?? '',
+        ext:  a.file_extension,
+      }))
+      .filter((f: MondayFile) => !!f.url)
+  } catch {
+    return []
+  }
+}
+
+export function parseNumber(text: string | null | undefined): number | null {
+  if (text === null || text === undefined) return null
+  const cleaned = String(text).replace(/,/g, '').trim()
+  if (!cleaned) return null
+  const n = Number(cleaned)
+  return Number.isFinite(n) ? n : null
+}
+
+export function parseDateOrNull(text: string | null | undefined): string | null {
+  // Monday returns dates as "YYYY-MM-DD" already. Pass through untouched
+  // (Postgres `date` column accepts that format), null otherwise.
+  if (!text) return null
+  const m = String(text).match(/(\d{4}-\d{2}-\d{2})/)
+  return m ? m[1] : null
+}
+
+// ── Completed-checkbox detection (subitems) ──────────────────────────────────
+
+// Matches Monday checkbox columns whose title contains "complete" / "done".
+// On the v3i subitem board this targets `complete_checkbox` "Complete Task?".
 export function extractCompletedCheckbox(item: any, columns: any[]): boolean {
   const col = columns.find((c: any) => {
     if (c.type !== 'checkbox') return false
@@ -28,7 +89,7 @@ export function extractCompletedCheckbox(item: any, columns: any[]): boolean {
     return t.includes('complet') || t.includes('done')
   })
   if (!col) return false
-  const cv = item.column_values?.find((v: any) => v.id === col.id)
+  const cv = getCellByColumnId(item, col.id)
   if (!cv) return false
   if ((cv.text ?? '').trim().length > 0) return true
   try {
@@ -39,81 +100,161 @@ export function extractCompletedCheckbox(item: any, columns: any[]): boolean {
   }
 }
 
-function subitemColumns(sub: any, fallback: any[]): any[] {
-  const cols = sub?.board?.columns
-  return Array.isArray(cols) && cols.length > 0 ? cols : fallback
+// ── Subitem status (the "🚫 Status" column, NOT the "🚫 Role" column) ──────
+
+// Title-match the task status column. The new template names it "🚫 Status"
+// (with the prohibition emoji prefix). We accept either form, plus any other
+// status-typed column whose title is exactly "Status".
+export function extractSubitemStatus(item: any, columns: any[]): string {
+  const candidates = ['🚫 Status', 'Status']
+  for (const title of candidates) {
+    const col = findColumnByTitle(columns, title)
+    if (col) {
+      const cell = getCellByColumnId(item, col.id)
+      const text = cleanText(cell?.text)
+      if (text) return text
+    }
+  }
+  return ''
 }
 
-export function computeProgress(item: any, columns: any[], statusText: string, subColumns?: any[]): number {
+// ── Subitem normaliser (only what tasks rows still need) ─────────────────────
+
+export function normalizeMondaySubitem(sub: any, parentColumns: any[], subColumns?: any[]) {
+  const cols = (subColumns && subColumns.length > 0) ? subColumns : parentColumns
+  const checked = extractCompletedCheckbox(sub, cols)
+  const rawStatus = extractSubitemStatus(sub, cols)
+  return {
+    id:       sub.id,
+    name:     sub.name,
+    status:   checked ? 'Done' : rawStatus,
+    due_date: getTextByTitle(sub, cols, '🚫 Plan Date Completed') ?? getTextByTitle(sub, cols, 'Plan Date Completed'),
+  }
+}
+
+// ── Project normaliser ──────────────────────────────────────────────────────
+
+export type NormalizedProject = {
+  id: string
+  name: string
+  status: string
+  stage: string | null
+  fast_track: string | null
+  business_unit: string | null
+  brand: string | null
+  category: string
+  p_kick_off: string | null
+  next_c_review_date: string | null
+  est_end_date: string | null
+  current_stage_eta: string | null
+  current_stage: string | null
+  est_hours_to_complete: string | null
+  project_email: string | null
+  fc_end_month_a: number | null
+  fc_end_month_b: number | null
+  c_approval_status: string | null
+  c_approval_files: MondayFile[]
+  client_submission_files: MondayFile[]
+  q_files: MondayFile[]
+  contact_name: string | null
+  progress: number
+  company_id: string | undefined
+}
+
+export function normalizeMondayItem(
+  item: any,
+  columns: any[],
+  companyId?: string,
+  subColumns?: any[],
+): NormalizedProject {
+  const stage         = getTextByTitle(item, columns, 'Stage')
+  const fastTrack     = getTextByTitle(item, columns, 'Priority / Urgency')
+  const businessUnit  = getTextByTitle(item, columns, 'Business Unit')
+  const brand         = getTextByTitle(item, columns, 'Brands')
+
+  const kickOff       = parseDateOrNull(getTextByTitle(item, columns, 'P. Kick-Off'))
+  const nextReview    = parseDateOrNull(getTextByTitle(item, columns, 'Next C. Review Date'))
+  const estEnd        = parseDateOrNull(
+    getTextByTitle(item, columns, '🚫 Est. End Date') ?? getTextByTitle(item, columns, 'Est. End Date')
+  )
+  const stageEta      = parseDateOrNull(getTextByTitle(item, columns, 'Current Stage Est. Complete Date'))
+  const currentStage  = getTextByTitle(item, columns, 'Current Stage')
+  const estHours      = getTextByTitle(item, columns, '🚫 Est. Hours to Complete')
+                     ?? getTextByTitle(item, columns, 'Est. Hours to Complete')
+  const projectEmail  = getTextByTitle(item, columns, '🚫 Project Email')
+
+  const fcA = parseNumber(getTextByTitle(item, columns, 'F/C to end of month Ni'))
+  const fcB = parseNumber(getTextByTitle(item, columns, 'F/C to end of month NUi'))
+
+  const cApprovalStatus = getTextByTitle(item, columns, 'C. Approval Status')
+  const cApprovalFiles  = parseFiles(getCellByTitle(item, columns, 'C. Approval files'))
+  const clientFiles     = parseFiles(getCellByTitle(item, columns, 'Client Submission Files'))
+  const qFiles          = parseFiles(
+    getCellByTitle(item, columns, '🚫 Q. Files') ?? getCellByTitle(item, columns, 'Q. Files')
+  )
+
+  const contactCell = getCellByTitle(item, columns, '📒C. Contact')
+                  ?? getCellByTitle(item, columns, 'C. Contact')
+  const contactName = (() => {
+    const text = cleanText(contactCell?.text)
+    if (!text) return null
+    return text.split(',')[0]?.trim() ?? null
+  })()
+
+  return {
+    id:                      item.id,
+    name:                    item.name,
+    status:                  stage ?? '',
+    stage,
+    fast_track:              fastTrack,
+    business_unit:           businessUnit,
+    brand,
+    category:                item.group?.title ?? '',
+    p_kick_off:              kickOff,
+    next_c_review_date:      nextReview,
+    est_end_date:            estEnd,
+    current_stage_eta:       stageEta,
+    current_stage:           currentStage,
+    est_hours_to_complete:   estHours,
+    project_email:           projectEmail,
+    fc_end_month_a:          fcA,
+    fc_end_month_b:          fcB,
+    c_approval_status:       cApprovalStatus,
+    c_approval_files:        cApprovalFiles,
+    client_submission_files: clientFiles,
+    q_files:                 qFiles,
+    contact_name:            contactName,
+    progress:                computeProgress(item, columns, stage ?? '', subColumns),
+    company_id:              companyId,
+  }
+}
+
+// ── Progress (subitem completion rollup) ────────────────────────────────────
+
+export function computeProgress(
+  item: any,
+  columns: any[],
+  statusText: string,
+  subColumns?: any[],
+): number {
   const subs = item.subitems ?? []
   if (subs.length > 0) {
+    const cols = (subColumns && subColumns.length > 0) ? subColumns : columns
     const done = subs.filter((s: any) => {
-      // Prefer the subitem board's columns (passed in by the sync) since
-      // they have the right column IDs for matching the subitem's
-      // column_values. Fall back to whatever columns the subitem carries
-      // inline, then to the parent board as a last resort.
-      const subCols = (subColumns && subColumns.length > 0) ? subColumns : subitemColumns(s, columns)
-      if (extractCompletedCheckbox(s, subCols)) return true
-      const t = (extractColumnValue(s, subCols, 'color') ?? '').toLowerCase()
+      if (extractCompletedCheckbox(s, cols)) return true
+      const t = extractSubitemStatus(s, cols).toLowerCase()
       return t === 'done' || t.includes('complet')
     }).length
     return Math.round((done / subs.length) * 100)
   }
   const s = statusText.toLowerCase()
-  if (s === 'done' || s.includes('complet')) return 100
+  if (s.includes('archiv') || s === 'done' || s.includes('complet')) return 100
   if (s.includes('progress') || s.includes('working')) return 50
   return 0
 }
 
-export function normalizeMondayItem(item: any, columns: any[], companyId?: string, subColumns?: any[]) {
-  const status  = extractColumnValue(item, columns, 'color') ?? ''
-  const dueDate = extractColumnValue(item, columns, 'date')
-  const assignee = extractColumnValue(item, columns, 'multiple-person')
-    ?? extractColumnValue(item, columns, 'person')
-  const brand = extractColumnByTitle(item, columns, 'brand')
+// ── UI helpers (unchanged) ──────────────────────────────────────────────────
 
-  return {
-    id:         item.id,
-    name:       item.name,
-    status,
-    brand,
-    category:   item.group?.title ?? '',
-    progress:   computeProgress(item, columns, status, subColumns),
-    due_date:   dueDate,
-    tasks:      (item.subitems ?? []).map((s: any) => {
-      const subCols = (subColumns && subColumns.length > 0) ? subColumns : subitemColumns(s, columns)
-      const checked = extractCompletedCheckbox(s, subCols)
-      const rawStatus = extractColumnValue(s, subCols, 'color') ?? ''
-      return {
-        id:     s.id,
-        name:   s.name,
-        status: checked ? 'Done' : rawStatus,
-      }
-    }),
-    assignee,
-    company_id: companyId,
-  }
-}
-
-// Normalize a single subitem (used by sync which reaches into subitems directly).
-// `subCols` should be the subitem board's columns when available; falling back
-// to the parent board's columns (correctness degrades, but sync doesn't crash).
-export function normalizeMondaySubitem(sub: any, parentColumns: any[], subCols?: any[]) {
-  const cols = (subCols && subCols.length > 0) ? subCols : subitemColumns(sub, parentColumns)
-  const checked = extractCompletedCheckbox(sub, cols)
-  const rawStatus = extractColumnValue(sub, cols, 'color') ?? ''
-  const dueDate = extractColumnValue(sub, cols, 'date')
-  return {
-    id:       sub.id,
-    name:     sub.name,
-    status:   checked ? 'Done' : rawStatus,
-    due_date: dueDate,
-  }
-}
-
-// Map a raw Monday status label to a client-friendly phrase. Falls back to
-// the raw label so unknown values still render (StatusBadge will pick a
-// neutral colour).
 export function clientFriendlyStatus(status: string | null | undefined): string {
   if (!status) return 'Not Started'
   const s = status.toLowerCase()
@@ -126,29 +267,28 @@ export function clientFriendlyStatus(status: string | null | undefined): string 
   return status
 }
 
-// A project is "running late" when its due date has passed and it isn't
-// already completed (either by status or by sitting in a Completed /
-// Archived Monday group).
-export function isRunningLate(project: { due_date?: string | null; status?: string | null; category?: string | null }): boolean {
-  if (!project?.due_date) return false
+export function isRunningLate(project: { next_c_review_date?: string | null; est_end_date?: string | null; due_date?: string | null; status?: string | null; category?: string | null }): boolean {
   if (isCompleted(project.status ?? '')) return false
   if (isCompletedOrArchivedGroup(project.category)) return false
-  const due = new Date(project.due_date)
+  // Prefer next_c_review_date (the active deadline), fall back to est_end_date,
+  // then to legacy due_date for any rows pre-template-v3i.
+  const raw = project.next_c_review_date ?? project.est_end_date ?? project.due_date ?? null
+  if (!raw) return false
+  const due = new Date(raw)
   if (Number.isNaN(due.getTime())) return false
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   return due.getTime() < today.getTime()
 }
 
-// Fuzzy checks used by dashboard components
 export function isCompleted(status: string) {
   const s = status.toLowerCase()
-  return s === 'completed' || s === 'done' || s.includes('complet')
+  return s === 'completed' || s === 'done' || s.includes('complet') || s.includes('archiv')
 }
 
 export function isAwaitingFeedback(status: string) {
   const s = status.toLowerCase()
-  return s === 'awaiting feedback' || s.includes('feedback') || s.includes('stuck') || s.includes('waiting')
+  return s === 'awaiting feedback' || s.includes('feedback') || s.includes('stuck') || s.includes('waiting') || s.includes('on approval')
 }
 
 // Projects in Monday groups like "On Hold - Waiting on client/Quote approval etc."
@@ -158,18 +298,25 @@ export function isOnHoldGroup(category: string | null | undefined) {
   return category.toLowerCase().includes('on hold')
 }
 
-// Projects that live in Monday groups titled "Completed" / "Archived"
-// (or any name containing those words) only appear under the Completed
-// filter — they're hidden from Active and All.
+// Projects in Monday groups titled "Completed" / "Archived" only appear under
+// the Completed filter — they're hidden from Active and All on Projects.
 export function isCompletedOrArchivedGroup(category: string | null | undefined) {
   if (!category) return false
   const c = category.toLowerCase()
   return c.includes('complet') || c.includes('archiv')
 }
 
-// The "current" subitem of a project is the first non-completed, non-deleted task.
-// Used by the client dashboard summary cards to classify a project by the subitem
-// it is currently waiting on.
+// "Pending" approvals — projects whose C. Approval Status sits at the
+// initial / out-for-review labels. ('On Approval' = sent + waiting,
+// 'Send out for approval' = staged but not yet sent, on the Monday board.)
+export function isPendingApproval(c_approval_status: string | null | undefined) {
+  if (!c_approval_status) return false
+  const s = c_approval_status.toLowerCase()
+  return s === 'on approval' || s === 'send out for approval' || s.includes('sending')
+}
+
+// ── Dashboard helpers (unchanged surface area) ──────────────────────────────
+
 export function getCurrentTask(tasks: any[] | null | undefined) {
   if (!Array.isArray(tasks)) return null
   const active = tasks
@@ -189,13 +336,15 @@ export type FeedbackBucket = 'quote' | 'approve' | null
 export function taskFeedbackBucket(taskName: string | null | undefined): FeedbackBucket {
   if (!taskName) return null
   const n = taskName.toLowerCase()
-  // Stems so 'Quote', 'Quotation', 'Quoting' all match; same for 'Approve / Approval'.
   if (n.includes('quot'))   return 'quote'
   if (n.includes('approv')) return 'approve'
   return null
 }
 
 export function projectFeedbackBucket(project: any): FeedbackBucket {
+  // First check the explicit C. Approval Status field — that's the strongest
+  // signal that we're awaiting a client decision.
+  if (isPendingApproval(project?.c_approval_status)) return 'approve'
   const current = getCurrentTask(project?.tasks)
   return taskFeedbackBucket(current?.name)
 }
