@@ -21,7 +21,7 @@ export function CompaniesClient({ companies, pms, companyPms }: {
   const [selected, setSelected] = useState<string | null>(null)
   const [showModal, setShowModal] = useState(false)
   const [editing, setEditing] = useState<any>(null)
-  const [form, setForm] = useState({ name: '', industry: '', monday_board_id: '', pm_id: '' })
+  const [form, setForm] = useState({ name: '', industry: '', monday_board_id: '', pm_id: '', retainer_hours_annual: '', retainer_hours_mtd_target: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -29,13 +29,26 @@ export function CompaniesClient({ companies, pms, companyPms }: {
   const getPMs = (companyId: string) => localCompanyPms.filter(cp => cp.company_id === companyId).map(cp => pms.find(p => p.id === cp.user_id)).filter(Boolean)
 
   const openAdd = () => {
-    setForm({ name: '', industry: '', monday_board_id: '', pm_id: '' })
+    setForm({ name: '', industry: '', monday_board_id: '', pm_id: '', retainer_hours_annual: '', retainer_hours_mtd_target: '' })
     setEditing(null); setError(null); setShowModal(true)
   }
   const openEdit = (c: any) => {
     const currentPm = localCompanyPms.find(cp => cp.company_id === c.id)?.user_id ?? ''
-    setForm({ name: c.name, industry: c.industry, monday_board_id: c.monday_board_id ?? '', pm_id: currentPm })
+    setForm({
+      name: c.name,
+      industry: c.industry,
+      monday_board_id: c.monday_board_id ?? '',
+      pm_id: currentPm,
+      retainer_hours_annual:     c.retainer_hours_annual     != null ? String(c.retainer_hours_annual)     : '',
+      retainer_hours_mtd_target: c.retainer_hours_mtd_target != null ? String(c.retainer_hours_mtd_target) : '',
+    })
     setEditing(c); setError(null); setShowModal(true)
+  }
+
+  const parseHours = (s: string): number | null => {
+    if (!s.trim()) return null
+    const n = Number(s)
+    return Number.isFinite(n) ? n : null
   }
 
   const handleSave = async () => {
@@ -44,11 +57,20 @@ export function CompaniesClient({ companies, pms, companyPms }: {
     const supabase = createClient()
 
     try {
+      const retainerAnnual = parseHours(form.retainer_hours_annual)
+      const retainerMtd    = parseHours(form.retainer_hours_mtd_target)
+
       let companyId: string
       if (editing) {
         const { data, error } = await supabase
           .from('companies')
-          .update({ name: form.name, industry: form.industry, monday_board_id: form.monday_board_id || null })
+          .update({
+            name: form.name,
+            industry: form.industry,
+            monday_board_id: form.monday_board_id || null,
+            retainer_hours_annual:     retainerAnnual,
+            retainer_hours_mtd_target: retainerMtd,
+          })
           .eq('id', editing.id).select().single()
         if (error) throw error
         companyId = editing.id
@@ -56,7 +78,14 @@ export function CompaniesClient({ companies, pms, companyPms }: {
       } else {
         const { data, error } = await supabase
           .from('companies')
-          .insert({ name: form.name, industry: form.industry, logo: getInitials(form.name), monday_board_id: form.monday_board_id || null })
+          .insert({
+            name: form.name,
+            industry: form.industry,
+            logo: getInitials(form.name),
+            monday_board_id: form.monday_board_id || null,
+            retainer_hours_annual:     retainerAnnual,
+            retainer_hours_mtd_target: retainerMtd,
+          })
           .select().single()
         if (error) throw error
         companyId = data.id
@@ -200,6 +229,27 @@ export function CompaniesClient({ companies, pms, companyPms }: {
               </Select>
               <div className="text-[11.5px] text-gray-400 mt-1.5">Assigned to this company and all of its Monday.com projects.</div>
             </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Retainer hours (annual)">
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={form.retainer_hours_annual}
+                  onChange={e => setForm({ ...form, retainer_hours_annual: e.target.value })}
+                  placeholder="820"
+                />
+              </Field>
+              <Field label="Retainer hours (target this month)">
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={form.retainer_hours_mtd_target}
+                  onChange={e => setForm({ ...form, retainer_hours_mtd_target: e.target.value })}
+                  placeholder="622.6"
+                />
+              </Field>
+            </div>
+            <div className="text-[11.5px] text-gray-400 -mt-1">Drives the Retainer Dashboard widget. Leave blank to hide it for this company.</div>
             {error && <div className="text-[12.5px] text-red-600">{error}</div>}
             <div className="flex justify-end gap-2.5 pt-1">
               <Btn variant="secondary" onClick={() => setShowModal(false)}>Cancel</Btn>

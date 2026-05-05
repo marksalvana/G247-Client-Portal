@@ -7,6 +7,7 @@ import { StatusBadge, PriorityTag } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
 import { isCompleted } from '@/lib/monday/helpers'
 import { SyncButton } from './sync-button'
+import { RetainerSummaryCompact, sumRetainerProjects } from './retainer-summary'
 
 export function AdminDashboard({ companies, projects, quotes, requests }: {
   companies: any[]
@@ -25,6 +26,8 @@ export function AdminDashboard({ companies, projects, quotes, requests }: {
     ;(projectsByCompany[p.company_id] ??= []).push(p)
   })
 
+  const retainerCompanies = companies.filter(c => c.retainer_hours_annual != null)
+
   return (
     <div className="p-4 md:p-9 overflow-y-auto h-full">
       <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
@@ -41,6 +44,25 @@ export function AdminDashboard({ companies, projects, quotes, requests }: {
         <StatCard label="Quotes Pending"  value={pendingQuotes} sub="awaiting approval"            color="#D42020" icon="◎" />
         <StatCard label="Open Requests"   value={openRequests}  sub="need PM review"              color="#7c3aed" icon="⊕" />
       </div>
+
+      {retainerCompanies.length > 0 && (
+        <div className="mb-6 md:mb-7">
+          <div className="text-[11px] font-bold uppercase tracking-[1.1px] text-gray-400 mb-2.5">Retainer health</div>
+          <div className="flex flex-col gap-2.5">
+            {retainerCompanies.map(c => (
+              <RetainerSummaryCompact
+                key={c.id}
+                input={{
+                  companyName:            c.name,
+                  retainerHoursAnnual:    c.retainer_hours_annual,
+                  retainerHoursMtdTarget: c.retainer_hours_mtd_target ?? null,
+                  ...sumRetainerProjects(projectsByCompany[c.id] ?? []),
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <Card>

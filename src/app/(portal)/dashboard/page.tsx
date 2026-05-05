@@ -15,7 +15,7 @@ export default async function DashboardPage() {
   if (profile.role === 'superadmin') {
     const [{ data: companies }, { data: projects }, { data: quotes }, { data: requests }] = await Promise.all([
       supabase.from('companies').select('*').order('created_at'),
-      supabase.from('projects').select('id, company_id, name, status, monday_state').eq('monday_state', 'active'),
+      supabase.from('projects').select('id, company_id, name, status, monday_state, act_mtd_hrs, fc_to_come_hrs').eq('monday_state', 'active'),
       supabase.from('quotes').select('*'),
       supabase.from('requests').select('*, profiles:user_id(name), companies(name)').order('created_at', { ascending: false }),
     ])

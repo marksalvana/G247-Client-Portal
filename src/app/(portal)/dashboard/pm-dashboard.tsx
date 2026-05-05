@@ -7,6 +7,7 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { EmptyState } from '@/components/ui/form'
 import { formatDate } from '@/lib/utils'
 import { isCompleted } from '@/lib/monday/helpers'
+import { RetainerSummaryCompact, sumRetainerProjects } from './retainer-summary'
 
 export function PMDashboard({ profile, projects, approvals, requests, companyPms }: {
   profile: any
@@ -17,6 +18,9 @@ export function PMDashboard({ profile, projects, approvals, requests, companyPms
 }) {
   const activeProjects = projects.filter(p => !isCompleted(p.status))
   const myClients = companyPms.map(cp => cp.companies).filter(Boolean)
+
+  // Retainer health rows — only for clients that have a contract configured.
+  const retainerCompanies = myClients.filter((c: any) => c?.retainer_hours_annual != null)
 
   return (
     <div className="p-4 md:p-9 overflow-y-auto h-full">
@@ -31,6 +35,25 @@ export function PMDashboard({ profile, projects, approvals, requests, companyPms
         <StatCard label="Pending Approvals" value={approvals.length}        sub="awaiting clients" color="#7c3aed" icon="◉" />
         <StatCard label="Open Requests"     value={requests.filter(r => r.status !== 'Completed').length} sub="need attention" color="#D42020" icon="⊕" />
       </div>
+
+      {retainerCompanies.length > 0 && (
+        <div className="mb-6 md:mb-7">
+          <div className="text-[11px] font-bold uppercase tracking-[1.1px] text-gray-400 mb-2.5">Retainer health by client</div>
+          <div className="flex flex-col gap-2.5">
+            {retainerCompanies.map((c: any) => (
+              <RetainerSummaryCompact
+                key={c.id}
+                input={{
+                  companyName:            c.name,
+                  retainerHoursAnnual:    c.retainer_hours_annual,
+                  retainerHoursMtdTarget: c.retainer_hours_mtd_target ?? null,
+                  ...sumRetainerProjects(projects.filter(p => p.company_id === c.id)),
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-5">
         <div className="flex flex-col gap-4">

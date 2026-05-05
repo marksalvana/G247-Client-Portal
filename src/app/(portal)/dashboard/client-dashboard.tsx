@@ -9,6 +9,7 @@ import { Btn } from '@/components/ui/form'
 import { NewRequestModal } from '../requests/new-request-modal'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { isCompleted, isAwaitingFeedback, projectFeedbackBucket } from '@/lib/monday/helpers'
+import { RetainerSummary, sumRetainerProjects } from './retainer-summary'
 
 export function ClientDashboard({ profile, company, projects, quotes, approvals }: {
   profile: any
@@ -48,6 +49,19 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
           <Btn size="lg" onClick={() => setShowRequest(true)}>+ New Request</Btn>
         </div>
       </div>
+
+      {company?.retainer_hours_annual && (
+        <div className="mb-6 md:mb-7">
+          <RetainerSummary
+            input={{
+              companyName:            company.name,
+              retainerHoursAnnual:    company.retainer_hours_annual,
+              retainerHoursMtdTarget: company.retainer_hours_mtd_target ?? null,
+              ...sumRetainerProjects(projects),
+            }}
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3.5 mb-6 md:mb-7">
         <Link href="/projects" className="no-underline">

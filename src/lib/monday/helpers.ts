@@ -152,6 +152,8 @@ export type NormalizedProject = {
   project_email: string | null
   fc_end_month_a: number | null
   fc_end_month_b: number | null
+  act_mtd_hrs: number | null
+  fc_to_come_hrs: number | null
   c_approval_status: string | null
   c_approval_files: MondayFile[]
   client_submission_files: MondayFile[]
@@ -186,6 +188,10 @@ export function normalizeMondayItem(
   const fcA = parseNumber(getTextByTitle(item, columns, 'F/C to end of month Ni'))
   const fcB = parseNumber(getTextByTitle(item, columns, 'F/C to end of month NUi'))
 
+  // Retainer-dashboard inputs.
+  const actMtdHrs   = parseNumber(getTextByTitle(item, columns, 'ACT MTD NUi'))
+  const fcToComeHrs = parseNumber(getTextByTitle(item, columns, 'F/C to come NUi'))
+
   const cApprovalStatus = getTextByTitle(item, columns, 'C. Approval Status')
   const cApprovalFiles  = parseFiles(getCellByTitle(item, columns, 'C. Approval files'))
   const clientFiles     = parseFiles(getCellByTitle(item, columns, 'Client Submission Files'))
@@ -219,6 +225,8 @@ export function normalizeMondayItem(
     project_email:           projectEmail,
     fc_end_month_a:          fcA,
     fc_end_month_b:          fcB,
+    act_mtd_hrs:             actMtdHrs,
+    fc_to_come_hrs:          fcToComeHrs,
     c_approval_status:       cApprovalStatus,
     c_approval_files:        cApprovalFiles,
     client_submission_files: clientFiles,
