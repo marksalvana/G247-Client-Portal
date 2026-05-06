@@ -1,23 +1,33 @@
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { fetchQuotes } from '@/lib/monday/quotes'
 import { QuotesClient } from './quotes-client'
+
+export const dynamic = 'force-dynamic'
 
 export default async function QuotesPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, name, email, role')
+    .eq('id', user.id)
+    .single()
   if (!profile) redirect('/login')
 
-  let query = supabase
-    .from('quotes')
-    .select('*, quote_items(*), companies(name)')
-    .order('issued_date', { ascending: false })
+  // Clients only see quotes addressed to their email; staff see everything.
+  const isStaff = profile.role === 'pm' || profile.role === 'superadmin'
+  const filterEmail = isStaff ? null : (profile.email ?? user.email ?? '')
 
-  if (profile.company_id) query = query.eq('company_id', profile.company_id)
+  let quotes: any[] = []
+  let error: string | null = null
+  try {
+    quotes = await fetchQuotes(filterEmail)
+  } catch (e: any) {
+    error = e?.message ?? 'Failed to load quotes from Monday'
+  }
 
-  const { data: quotes } = await query
-
-  return <QuotesClient profile={profile} quotes={quotes ?? []} />
+  return <QuotesClient profile={profile} quotes={quotes} error={error} />
 }

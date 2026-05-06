@@ -1,0 +1,234 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Monday "Client Quoting" board (4152280364) — live-fetch helpers.
+// Quotes are read directly from Monday on every page load (small board, ~60
+// items) and filtered by the "🚫 Client email" mirror column for client users.
+// PMs / superadmins receive every quote.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { findColumnByTitle, getCellByTitle, getCellByColumnId, parseFiles, parseNumber, parseDateOrNull } from './helpers'
+
+export const QUOTES_BOARD_ID = '4152280364'
+
+const MONDAY_API_URL = 'https://api.monday.com/v2'
+
+// Local fetch — bypasses the cached helper in client.ts because quote status
+// changes on approve/reject and stale cache would mask them.
+async function mondayQueryFresh(query: string, variables?: Record<string, unknown>) {
+  const res = await fetch(MONDAY_API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: process.env.MONDAY_API_TOKEN!,
+      'API-Version': '2024-01',
+    },
+    body: JSON.stringify({ query, variables }),
+    cache: 'no-store',
+  })
+  if (!res.ok) throw new Error(`Monday API error: ${res.statusText}`)
+  const json = await res.json()
+  if (json.errors) throw new Error(json.errors[0]?.message ?? 'Monday API error')
+  return json.data
+}
+
+const QUOTE_FRAGMENT = `
+  id
+  name
+  state
+  group { id title color }
+  column_values { id text value }
+  subitems {
+    id
+    name
+    state
+    column_values { id text value }
+  }
+`
+
+export type QuoteLineItem = {
+  id: string
+  description: string
+  quantity: number | null
+  price:    number | null
+  subtotal: number | null
+}
+
+export type Quote = {
+  mondayItemId:   string
+  name:           string
+  status:         string                 // "Initial Proposal" | "Proposal sent" | "Won" | "Lost"
+  total:          number | null
+  currency:       string | null
+  clientEmail:    string | null
+  projectSummary: string | null
+  mainTasks:      string | null
+  estLeadtime:    string | null
+  quoteId:        string | null          // 🚫 Q. ID
+  quoteDate:      string | null
+  sentDate:       string | null
+  decisionDate:   string | null
+  createDate:     string | null
+  link:           string | null
+  files:          { name: string; url: string; ext?: string }[]
+  lineItems:      QuoteLineItem[]
+  groupTitle:     string
+}
+
+function normalizeQuote(item: any, columns: any[], subColumns: any[]): Quote {
+  const status         = getCellByTitle(item, columns, 'Q. Stage')?.text?.trim() || ''
+  const totalRaw       = getCellByTitle(item, columns, '🚫 Q. Total2')?.text
+                       ?? getCellByTitle(item, columns, '🚫 Q. Total')?.text
+  const currency       = getCellByTitle(item, columns, 'Q. Currency')?.text?.trim() || null
+  const clientEmail    = (getCellByTitle(item, columns, '🚫 Client email')?.text ?? '').trim() || null
+  const projectSummary = getCellByTitle(item, columns, 'Project Summary')?.text?.trim() || null
+  const mainTasks      = getCellByTitle(item, columns, 'Main Tasks')?.text?.trim() || null
+  const estLeadtime    = getCellByTitle(item, columns, 'Est. Leadtime')?.text?.trim() || null
+  const quoteId        = getCellByTitle(item, columns, '🚫 Q. ID')?.text?.trim() || null
+  const link           = getCellByTitle(item, columns, 'Q. Link')?.text?.trim() || null
+  const files          = parseFiles(getCellByTitle(item, columns, 'Q. Files'))
+
+  const quoteDate      = parseDateOrNull(getCellByTitle(item, columns, 'Q. Date')?.text)
+  const sentDate       = parseDateOrNull(getCellByTitle(item, columns, 'Sent Date')?.text)
+  const decisionDate   = parseDateOrNull(getCellByTitle(item, columns, 'Decision Date')?.text)
+  const createDate     = parseDateOrNull(getCellByTitle(item, columns, 'Create Date')?.text)
+
+  const subItems = Array.isArray(item.subitems) ? item.subitems : []
+  const lineItems: QuoteLineItem[] = subItems.map((s: any) => {
+    const description = getCellByTitle(s, subColumns, 'Description')?.text?.trim() || s.name || ''
+    const quantity    = parseNumber(getCellByTitle(s, subColumns, 'Quantity/Hours')?.text)
+    const price       = parseNumber(getCellByTitle(s, subColumns, 'Price')?.text)
+    const subtotalRaw = getCellByTitle(s, subColumns, 'Subtotal')?.text
+    const subtotal    = parseNumber(subtotalRaw) ?? (quantity != null && price != null ? quantity * price : null)
+    return { id: s.id, description, quantity, price, subtotal }
+  })
+
+  return {
+    mondayItemId:   String(item.id),
+    name:           item.name ?? '',
+    status,
+    total:          parseNumber(totalRaw),
+    currency,
+    clientEmail,
+    projectSummary,
+    mainTasks,
+    estLeadtime,
+    quoteId,
+    quoteDate,
+    sentDate,
+    decisionDate,
+    createDate,
+    link,
+    files,
+    lineItems,
+    groupTitle:     item.group?.title ?? '',
+  }
+}
+
+async function getSubitemColumns(): Promise<any[]> {
+  // Subitem board id is referenced from the parent board's `subitems` column.
+  // For the Client Quoting board it is 4152280724 (from get_board_info).
+  const data = await mondayQueryFresh(`
+    query ($boardId: ID!) {
+      boards(ids: [$boardId]) {
+        columns { id title type }
+      }
+    }
+  `, { boardId: '4152280724' })
+  return data?.boards?.[0]?.columns ?? []
+}
+
+async function fetchAllQuotes(): Promise<{ items: any[]; columns: any[]; subColumns: any[] }> {
+  const [board, subColumns] = await Promise.all([
+    mondayQueryFresh(`
+      query ($boardId: ID!) {
+        boards(ids: [$boardId]) {
+          id
+          columns { id title type settings_str }
+          items_page(limit: 200) {
+            cursor
+            items { ${QUOTE_FRAGMENT} }
+          }
+        }
+      }
+    `, { boardId: QUOTES_BOARD_ID }),
+    getSubitemColumns(),
+  ])
+
+  const b = board?.boards?.[0]
+  if (!b) return { items: [], columns: [], subColumns }
+
+  const items = [...(b.items_page?.items ?? [])]
+  let cursor: string | null = b.items_page?.cursor ?? null
+
+  for (let guard = 0; cursor && guard < 20; guard++) {
+    const next: any = await mondayQueryFresh(`
+      query ($cursor: String!) {
+        next_items_page(limit: 200, cursor: $cursor) {
+          cursor
+          items { ${QUOTE_FRAGMENT} }
+        }
+      }
+    `, { cursor })
+    items.push(...(next?.next_items_page?.items ?? []))
+    cursor = next?.next_items_page?.cursor ?? null
+  }
+
+  return { items, columns: b.columns ?? [], subColumns }
+}
+
+// Fetch quotes from Monday and return them normalized.
+//   filterEmail = string  → only quotes whose Client email matches (case-insensitive).
+//   filterEmail = null    → return all quotes (PM / superadmin).
+export async function fetchQuotes(filterEmail: string | null): Promise<Quote[]> {
+  const { items, columns, subColumns } = await fetchAllQuotes()
+  const all = items.map(item => normalizeQuote(item, columns, subColumns))
+
+  if (filterEmail == null) return all
+
+  const target = filterEmail.toLowerCase().trim()
+  return all.filter(q => (q.clientEmail ?? '').toLowerCase().trim() === target)
+}
+
+// Fetch a single quote by item id (used by the approve/reject API to verify
+// ownership before mutating the Monday status).
+export async function fetchQuote(itemId: string): Promise<Quote | null> {
+  const [data, subColumns] = await Promise.all([
+    mondayQueryFresh(`
+      query ($itemId: [ID!]!, $boardId: ID!) {
+        items(ids: $itemId) { ${QUOTE_FRAGMENT} }
+        boards(ids: [$boardId]) {
+          columns { id title type }
+        }
+      }
+    `, { itemId: [itemId], boardId: QUOTES_BOARD_ID }),
+    getSubitemColumns(),
+  ])
+  const item = data?.items?.[0]
+  const columns = data?.boards?.[0]?.columns ?? []
+  if (!item) return null
+  return normalizeQuote(item, columns, subColumns)
+}
+
+// Resolve the index of the Q. Stage label whose name matches `target`. Used by
+// the approve/reject route to write a status by index (more robust than label
+// text). Returns null if the column or label can't be resolved.
+export async function resolveStageLabelIndex(target: 'Won' | 'Lost'): Promise<{ columnId: string; index: number } | null> {
+  const data = await mondayQueryFresh(`
+    query ($boardId: ID!) {
+      boards(ids: [$boardId]) {
+        columns { id title type settings_str }
+      }
+    }
+  `, { boardId: QUOTES_BOARD_ID })
+  const cols = data?.boards?.[0]?.columns ?? []
+  const col = findColumnByTitle(cols, 'Q. Stage')
+  if (!col) return null
+  let labels: any[] = []
+  try {
+    labels = JSON.parse(col.settings_str ?? '{}').labels ?? []
+  } catch {
+    labels = []
+  }
+  const match = labels.find((l: any) => (l.label ?? '').toLowerCase() === target.toLowerCase())
+  if (!match || typeof match.index !== 'number') return null
+  return { columnId: col.id, index: match.index }
+}
