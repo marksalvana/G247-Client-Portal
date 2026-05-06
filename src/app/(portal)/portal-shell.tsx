@@ -14,6 +14,7 @@ function getNavItems(profile: Profile, company: Company | null) {
       { id: 'users',     label: 'Users',          icon: '◉', href: '/admin/users' },
       { id: 'sites',     label: 'BugHerd Sites',  icon: '⬡', href: '/admin/sites' },
       { id: 'requests',  label: 'Requests',        icon: '⊕', href: '/requests' },
+      { id: 'quotes',    label: 'Quotes',           icon: '◎', href: '/quotes' },
     ]
   }
 
@@ -23,6 +24,7 @@ function getNavItems(profile: Profile, company: Company | null) {
       { id: 'projects',  label: 'My Projects',   icon: '◈', href: '/projects' },
       { id: 'sites',     label: 'BugHerd Sites', icon: '⬡', href: '/sites' },
       { id: 'requests',  label: 'Requests',       icon: '⊕', href: '/requests' },
+      { id: 'quotes',    label: 'Quotes',         icon: '◎', href: '/quotes' },
     ]
   }
 

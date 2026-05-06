@@ -83,7 +83,13 @@ function normalizeQuote(item: any, columns: any[], subColumns: any[]): Quote {
   const mainTasks      = getCellByTitle(item, columns, 'Main Tasks')?.text?.trim() || null
   const estLeadtime    = getCellByTitle(item, columns, 'Est. Leadtime')?.text?.trim() || null
   const quoteId        = getCellByTitle(item, columns, '🚫 Q. ID')?.text?.trim() || null
-  const link           = getCellByTitle(item, columns, 'Q. Link')?.text?.trim() || null
+  // Q. Link is a formula column; Monday's items_page often returns its text
+  // as empty. Fall back to a URL we construct from the item id so PMs and
+  // superadmins always have a working "Open in Monday" link.
+  const formulaLink    = getCellByTitle(item, columns, 'Q. Link')?.text?.trim() || null
+  const link           = formulaLink && formulaLink.startsWith('http')
+    ? formulaLink
+    : `https://g247ww.monday.com/boards/${QUOTES_BOARD_ID}/pulses/${item.id}`
   const files          = parseFiles(getCellByTitle(item, columns, 'Q. Files'))
 
   const quoteDate      = parseDateOrNull(getCellByTitle(item, columns, 'Q. Date')?.text)
