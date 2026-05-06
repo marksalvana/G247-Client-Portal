@@ -128,11 +128,21 @@ function normalizeQuote(item: any, columns: any[], subColumns: any[]): Quote {
     return { id: s.id, description, quantity, price, subtotal }
   })
 
+  // Monday's API doesn't evaluate the "🚫 Q. Total" formula / "🚫 Q. Total2"
+  // mirror-sum via items_page — both come back empty. Fall back to summing
+  // the resolved line-item subtotals when the board total is missing.
+  const mondayTotal = parseNumber(totalRaw)
+  const computedTotal = lineItems.reduce<number | null>((acc, li) => {
+    if (li.subtotal == null) return acc
+    return (acc ?? 0) + li.subtotal
+  }, null)
+  const total = mondayTotal ?? computedTotal
+
   return {
     mondayItemId:   String(item.id),
     name:           item.name ?? '',
     status,
-    total:          parseNumber(totalRaw),
+    total,
     currency,
     clientEmail,
     projectSummary,
