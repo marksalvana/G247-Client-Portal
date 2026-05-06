@@ -43,9 +43,10 @@ async function mondayQueryFresh(query: string, variables?: Record<string, unknow
   return json.data
 }
 
-// Mirror columns (e.g. "🚫 Client email") return "Column value type is not
-// supported" for plain `text`. Use the MirrorValue fragment to read the
-// resolved string via display_value.
+// Mirror & formula columns (e.g. "🚫 Client email", subitem "Subtotal") return
+// "Column value type is not supported" / empty for plain `text`. Use the
+// MirrorValue + FormulaValue fragments so we can read the Monday-computed
+// `display_value` instead.
 const QUOTE_FRAGMENT = `
   id
   name
@@ -55,13 +56,19 @@ const QUOTE_FRAGMENT = `
     id
     text
     value
-    ... on MirrorValue { display_value }
+    ... on MirrorValue  { display_value }
+    ... on FormulaValue { display_value }
   }
   subitems {
     id
     name
     state
-    column_values { id text value }
+    column_values {
+      id
+      text
+      value
+      ... on FormulaValue { display_value }
+    }
   }
 `
 
@@ -120,23 +127,25 @@ function normalizeQuote(item: any, columns: any[], subColumns: any[]): Quote {
 
   const subItems = Array.isArray(item.subitems) ? item.subitems : []
   const lineItems: QuoteLineItem[] = subItems.map((s: any) => {
-    const description = getCellByTitle(s, subColumns, 'Description')?.text?.trim() || s.name || ''
-    const quantity    = parseNumber(getCellByTitle(s, subColumns, 'Quantity/Hours')?.text)
-    const price       = parseNumber(getCellByTitle(s, subColumns, 'Price')?.text)
-    const subtotalRaw = getCellByTitle(s, subColumns, 'Subtotal')?.text
-    const subtotal    = parseNumber(subtotalRaw) ?? (quantity != null && price != null ? quantity * price : null)
+    const description = getResolvedText(getCellByTitle(s, subColumns, 'Description')) ?? s.name ?? ''
+    const quantity    = parseNumber(getResolvedText(getCellByTitle(s, subColumns, 'Quantity/Hours')))
+    const price       = parseNumber(getResolvedText(getCellByTitle(s, subColumns, 'Price')))
+    // The Subtotal column on subitems is a formula. Monday returns its
+    // computed value as `display_value` ("2,340.00") — the exact number
+    // shown in the Monday UI. That's what we want to display.
+    const subtotal    = parseNumber(getResolvedText(getCellByTitle(s, subColumns, 'Subtotal')))
     return { id: s.id, description, quantity, price, subtotal }
   })
 
-  // Monday's API doesn't evaluate the "🚫 Q. Total" formula / "🚫 Q. Total2"
-  // mirror-sum via items_page — both come back empty. Fall back to summing
-  // the resolved line-item subtotals when the board total is missing.
-  const mondayTotal = parseNumber(totalRaw)
-  const computedTotal = lineItems.reduce<number | null>((acc, li) => {
+  // Q. Total on the parent (formula + mirror-sum) is not evaluated by Monday's
+  // API — it always comes back as "null" / empty. The Monday-rendered Q. Total
+  // is a simple SUM of the subitem Subtotal column, so we sum the same
+  // display_values Monday returns for each line item. This matches Monday's
+  // UI value exactly.
+  const total = lineItems.reduce<number | null>((acc, li) => {
     if (li.subtotal == null) return acc
     return (acc ?? 0) + li.subtotal
-  }, null)
-  const total = mondayTotal ?? computedTotal
+  }, null) ?? parseNumber(totalRaw)
 
   return {
     mondayItemId:   String(item.id),
