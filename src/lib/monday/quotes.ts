@@ -22,11 +22,27 @@ function getResolvedText(cell: any): string | null {
 
 export const QUOTES_BOARD_ID = '4152280364'
 
+// Cache tag busted whenever a quote is approved/rejected so the actor sees
+// the new status immediately. Imported by the decision API route.
+export const QUOTES_CACHE_TAG     = 'monday-quotes'
+export const BOARD_META_CACHE_TAG = 'monday-board-meta'
+
 const MONDAY_API_URL = 'https://api.monday.com/v2'
 
-// Local fetch — bypasses the cached helper in client.ts because quote status
-// changes on approve/reject and stale cache would mask them.
-async function mondayQueryFresh(query: string, variables?: Record<string, unknown>) {
+type CacheOpts =
+  | { cache: 'no-store' }
+  | { revalidate: number; tags?: string[] }
+
+async function mondayQuery(query: string, variables: Record<string, unknown> | undefined, cacheOpts: CacheOpts) {
+  const next: any = {}
+  let cache: RequestCache | undefined
+  if ('cache' in cacheOpts) {
+    cache = cacheOpts.cache
+  } else {
+    next.revalidate = cacheOpts.revalidate
+    if (cacheOpts.tags) next.tags = cacheOpts.tags
+  }
+
   const res = await fetch(MONDAY_API_URL, {
     method: 'POST',
     headers: {
@@ -35,13 +51,25 @@ async function mondayQueryFresh(query: string, variables?: Record<string, unknow
       'API-Version': '2024-01',
     },
     body: JSON.stringify({ query, variables }),
-    cache: 'no-store',
+    ...(cache ? { cache } : {}),
+    ...(Object.keys(next).length ? { next } : {}),
   })
   if (!res.ok) throw new Error(`Monday API error: ${res.statusText}`)
   const json = await res.json()
   if (json.errors) throw new Error(json.errors[0]?.message ?? 'Monday API error')
   return json.data
 }
+
+// Per-call helpers map to the change-rates we expect:
+//   `quotesContent` — board items + columns. Cache 60s, busted on action.
+//   `boardMeta`     — column definitions, label indices. Cache 1h.
+//   `noStore`       — write-path / authorisation reads. Always fresh.
+const quotesContent = (query: string, variables?: Record<string, unknown>) =>
+  mondayQuery(query, variables, { revalidate: 60, tags: [QUOTES_CACHE_TAG] })
+const boardMeta = (query: string, variables?: Record<string, unknown>) =>
+  mondayQuery(query, variables, { revalidate: 3600, tags: [BOARD_META_CACHE_TAG] })
+const noStore = (query: string, variables?: Record<string, unknown>) =>
+  mondayQuery(query, variables, { cache: 'no-store' })
 
 // Mirror & formula columns (e.g. "🚫 Client email", subitem "Subtotal") return
 // "Column value type is not supported" / empty for plain `text`. Use the
@@ -172,7 +200,8 @@ function normalizeQuote(item: any, columns: any[], subColumns: any[]): Quote {
 async function getSubitemColumns(): Promise<any[]> {
   // Subitem board id is referenced from the parent board's `subitems` column.
   // For the Client Quoting board it is 4152280724 (from get_board_info).
-  const data = await mondayQueryFresh(`
+  // Column definitions are effectively static — cache for an hour.
+  const data = await boardMeta(`
     query ($boardId: ID!) {
       boards(ids: [$boardId]) {
         columns { id title type }
@@ -184,7 +213,7 @@ async function getSubitemColumns(): Promise<any[]> {
 
 async function fetchAllQuotes(): Promise<{ items: any[]; columns: any[]; subColumns: any[] }> {
   const [board, subColumns] = await Promise.all([
-    mondayQueryFresh(`
+    quotesContent(`
       query ($boardId: ID!) {
         boards(ids: [$boardId]) {
           id
@@ -206,7 +235,7 @@ async function fetchAllQuotes(): Promise<{ items: any[]; columns: any[]; subColu
   let cursor: string | null = b.items_page?.cursor ?? null
 
   for (let guard = 0; cursor && guard < 20; guard++) {
-    const next: any = await mondayQueryFresh(`
+    const next: any = await quotesContent(`
       query ($cursor: String!) {
         next_items_page(limit: 200, cursor: $cursor) {
           cursor
@@ -234,31 +263,35 @@ export async function fetchQuotes(filterEmail: string | null): Promise<Quote[]> 
   return all.filter(q => (q.clientEmail ?? '').toLowerCase().trim() === target)
 }
 
-// Fetch a single quote by item id (used by the approve/reject API to verify
-// ownership before mutating the Monday status).
-export async function fetchQuote(itemId: string): Promise<Quote | null> {
-  const [data, subColumns] = await Promise.all([
-    mondayQueryFresh(`
-      query ($itemId: [ID!]!, $boardId: ID!) {
-        items(ids: $itemId) { ${QUOTE_FRAGMENT} }
-        boards(ids: [$boardId]) {
-          columns { id title type }
+// Lightweight ownership probe for the approve/reject API. Reads only the
+// Client email mirror — no full normalisation, no subitem fetch, no board
+// metadata round-trip. Returns the resolved client email (lowercased) or
+// null when the item doesn't exist.
+export async function fetchQuoteClientEmail(itemId: string): Promise<string | null> {
+  const data = await noStore(`
+    query ($itemId: [ID!]!) {
+      items(ids: $itemId) {
+        id
+        column_values(ids: ["lookup_mkwvenec"]) {
+          id
+          text
+          ... on MirrorValue { display_value }
         }
       }
-    `, { itemId: [itemId], boardId: QUOTES_BOARD_ID }),
-    getSubitemColumns(),
-  ])
+    }
+  `, { itemId: [itemId] })
   const item = data?.items?.[0]
-  const columns = data?.boards?.[0]?.columns ?? []
   if (!item) return null
-  return normalizeQuote(item, columns, subColumns)
+  const cell = (item.column_values ?? [])[0]
+  return getResolvedText(cell)?.toLowerCase().trim() ?? null
 }
 
 // Resolve the index of the Q. Stage label whose name matches `target`. Used by
 // the approve/reject route to write a status by index (more robust than label
-// text). Returns null if the column or label can't be resolved.
+// text). The Q. Stage labels are effectively static, so we cache for an hour.
+// Returns null if the column or label can't be resolved.
 export async function resolveStageLabelIndex(target: 'Won' | 'Lost'): Promise<{ columnId: string; index: number } | null> {
-  const data = await mondayQueryFresh(`
+  const data = await boardMeta(`
     query ($boardId: ID!) {
       boards(ids: [$boardId]) {
         columns { id title type settings_str }

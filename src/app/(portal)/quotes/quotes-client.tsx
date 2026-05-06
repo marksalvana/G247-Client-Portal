@@ -86,20 +86,10 @@ export function QuotesClient({ profile, quotes, error }: {
     }
   }
 
+  // Header / shell now lives on page.tsx so it renders before Monday data;
+  // this component only owns the data-driven block beneath it.
   return (
-    <div className="p-4 md:p-9 overflow-y-auto h-full">
-      <div className="mb-6">
-        <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>
-          {isStaff ? 'All client quotes' : 'Your quotes'}
-        </div>
-        <h1 className="text-xl md:text-2xl font-extrabold">Quotes &amp; Estimates</h1>
-        <p className="text-[13px] text-gray-400 mt-1">
-          {isStaff
-            ? 'Approve, reject, and track every quote across all clients.'
-            : 'Approve or reject quotes addressed to your email.'}
-        </p>
-      </div>
-
+    <>
       {error && (
         <div className="mb-5 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-[13px] text-red-700">
           Couldn't load quotes: {error}
@@ -229,6 +219,6 @@ export function QuotesClient({ profile, quotes, error }: {
           ))}
         </div>
       )}
-    </div>
+    </>
   )
 }

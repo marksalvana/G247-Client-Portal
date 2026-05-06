@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { updateItemStatusByIndex, createItemUpdate } from '@/lib/monday/client'
-import { fetchQuote, resolveStageLabelIndex, QUOTES_BOARD_ID } from '@/lib/monday/quotes'
+import {
+  fetchQuoteClientEmail,
+  resolveStageLabelIndex,
+  QUOTES_BOARD_ID,
+  QUOTES_CACHE_TAG,
+} from '@/lib/monday/quotes'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,15 +31,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ itemId:
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
   }
 
-  const quote = await fetchQuote(itemId)
-  if (!quote) return NextResponse.json({ error: 'Quote not found' }, { status: 404 })
-
-  // Authorisation: PM / superadmin can act on any quote, clients only on their own.
+  // Authorisation: PM / superadmin can act on any quote, clients only on their
+  // own. The lightweight email probe avoids a full quote fetch + subitems.
   const isStaff = profile.role === 'pm' || profile.role === 'superadmin'
   if (!isStaff) {
-    const userEmail   = (profile.email ?? user.email ?? '').toLowerCase().trim()
-    const quoteEmail  = (quote.clientEmail ?? '').toLowerCase().trim()
-    if (!userEmail || !quoteEmail || userEmail !== quoteEmail) {
+    const quoteEmail = await fetchQuoteClientEmail(itemId)
+    if (quoteEmail == null) return NextResponse.json({ error: 'Quote not found' }, { status: 404 })
+    const userEmail = (profile.email ?? user.email ?? '').toLowerCase().trim()
+    if (!userEmail || userEmail !== quoteEmail) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
   }
@@ -53,6 +58,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ itemId:
       ? `🟢 ${author} ${verb} this quote via the G247 Portal:\n\n${comment.trim()}`
       : `🟢 ${author} ${verb} this quote via the G247 Portal.`
     await createItemUpdate(itemId, noteBody)
+
+    // Bust the quotes cache so the actor sees their decision immediately on
+    // the next /quotes load (router.refresh from the client component). The
+    // 'max' profile is Next 16's read-your-own-writes form — the actor's
+    // request expires the cache entry without waiting for SWR.
+    revalidateTag(QUOTES_CACHE_TAG, 'max')
 
     return NextResponse.json({ ok: true, status: target })
   } catch (e: any) {
