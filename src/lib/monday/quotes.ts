@@ -7,6 +7,19 @@
 
 import { findColumnByTitle, getCellByTitle, getCellByColumnId, parseFiles, parseNumber, parseDateOrNull } from './helpers'
 
+// Read the resolved string from a column cell, preferring `display_value`
+// (set by the MirrorValue fragment) when `text` is unhelpful — Monday returns
+// the literal string "Column value type is not supported" for mirrors via the
+// standard text field.
+function getResolvedText(cell: any): string | null {
+  if (!cell) return null
+  const display = (cell.display_value ?? '').trim()
+  if (display) return display
+  const text = (cell.text ?? '').trim()
+  if (!text || text === 'Column value type is not supported') return null
+  return text
+}
+
 export const QUOTES_BOARD_ID = '4152280364'
 
 const MONDAY_API_URL = 'https://api.monday.com/v2'
@@ -30,12 +43,20 @@ async function mondayQueryFresh(query: string, variables?: Record<string, unknow
   return json.data
 }
 
+// Mirror columns (e.g. "🚫 Client email") return "Column value type is not
+// supported" for plain `text`. Use the MirrorValue fragment to read the
+// resolved string via display_value.
 const QUOTE_FRAGMENT = `
   id
   name
   state
   group { id title color }
-  column_values { id text value }
+  column_values {
+    id
+    text
+    value
+    ... on MirrorValue { display_value }
+  }
   subitems {
     id
     name
@@ -74,15 +95,15 @@ export type Quote = {
 }
 
 function normalizeQuote(item: any, columns: any[], subColumns: any[]): Quote {
-  const status         = getCellByTitle(item, columns, 'Q. Stage')?.text?.trim() || ''
-  const totalRaw       = getCellByTitle(item, columns, '🚫 Q. Total2')?.text
-                       ?? getCellByTitle(item, columns, '🚫 Q. Total')?.text
-  const currency       = getCellByTitle(item, columns, 'Q. Currency')?.text?.trim() || null
-  const clientEmail    = (getCellByTitle(item, columns, '🚫 Client email')?.text ?? '').trim() || null
-  const projectSummary = getCellByTitle(item, columns, 'Project Summary')?.text?.trim() || null
-  const mainTasks      = getCellByTitle(item, columns, 'Main Tasks')?.text?.trim() || null
-  const estLeadtime    = getCellByTitle(item, columns, 'Est. Leadtime')?.text?.trim() || null
-  const quoteId        = getCellByTitle(item, columns, '🚫 Q. ID')?.text?.trim() || null
+  const status         = getResolvedText(getCellByTitle(item, columns, 'Q. Stage')) ?? ''
+  const totalRaw       = getResolvedText(getCellByTitle(item, columns, '🚫 Q. Total2'))
+                       ?? getResolvedText(getCellByTitle(item, columns, '🚫 Q. Total'))
+  const currency       = getResolvedText(getCellByTitle(item, columns, 'Q. Currency'))
+  const clientEmail    = getResolvedText(getCellByTitle(item, columns, '🚫 Client email'))
+  const projectSummary = getResolvedText(getCellByTitle(item, columns, 'Project Summary'))
+  const mainTasks      = getResolvedText(getCellByTitle(item, columns, 'Main Tasks'))
+  const estLeadtime    = getResolvedText(getCellByTitle(item, columns, 'Est. Leadtime'))
+  const quoteId        = getResolvedText(getCellByTitle(item, columns, '🚫 Q. ID'))
   // Q. Link is a formula column; Monday's items_page often returns its text
   // as empty. Fall back to a URL we construct from the item id so PMs and
   // superadmins always have a working "Open in Monday" link.
