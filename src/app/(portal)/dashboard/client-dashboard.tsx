@@ -9,21 +9,25 @@ import { Btn } from '@/components/ui/form'
 import { NewRequestModal } from '../requests/new-request-modal'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { isCompleted, isAwaitingFeedback, projectFeedbackBucket } from '@/lib/monday/helpers'
-import { RetainerSummary, sumRetainerProjects } from './retainer-summary'
+import { RetainerSummaryCompact, sumRetainerProjects } from './retainer-summary'
 
-export function ClientDashboard({ profile, company, projects, quotes, approvals }: {
+export function ClientDashboard({ profile, company, projects, quotes, approvals, pendingQuotesCount, pendingApprovalsCount }: {
   profile: any
   company: any
   projects: any[]
   quotes: any[]
   approvals: any[]
+  pendingQuotesCount: number       // pending Monday quotes for this client (drives "Quotes Pending")
+  pendingApprovalsCount: number    // = pendingQuotesCount + pending project approvals (drives "Items to Approve")
 }) {
   const [showRequest, setShowRequest] = useState(false)
   const pendingQuotes    = quotes.filter(q => q.status === 'Awaiting Approval')
   const pendingApprovals = approvals.filter(a => a.status === 'Pending')
   const activeProjects   = projects.filter(p => !isCompleted(p.status))
 
-  // Classify each active project by the subitem it's currently waiting on.
+  // Project-level feedback buckets, used for the "Needs Your Feedback"
+  // counter and the priorities list (kept separate from the Monday-quote
+  // and approvals-page counts above).
   const projectsAtQuote   = activeProjects.filter(p => projectFeedbackBucket(p) === 'quote')
   const projectsAtApprove = activeProjects.filter(p => projectFeedbackBucket(p) === 'approve')
   const needsFeedbackCount = projectsAtQuote.length + projectsAtApprove.length
@@ -52,7 +56,7 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
 
       {company?.retainer_hours_annual && (
         <div className="mb-6 md:mb-7">
-          <RetainerSummary
+          <RetainerSummaryCompact
             input={{
               companyName:            company.name,
               retainerHoursAnnual:    company.retainer_hours_annual,
@@ -70,11 +74,11 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals 
         <Link href="/projects?feedback=all" className="no-underline">
           <StatCard label="Needs Your Feedback" value={needsFeedbackCount}         sub="action required"   color="#c97a10" icon="◷" />
         </Link>
-        <Link href="/projects?feedback=quote" className="no-underline">
-          <StatCard label="Quotes Pending"      value={projectsAtQuote.length}     sub="awaiting approval" color="#D42020" icon="◎" />
+        <Link href="/quotes" className="no-underline">
+          <StatCard label="Quotes Pending"      value={pendingQuotesCount}    sub="awaiting approval" color="#D42020" icon="◎" />
         </Link>
-        <Link href="/projects?feedback=approve" className="no-underline">
-          <StatCard label="Items to Approve"    value={projectsAtApprove.length}   sub="review required"   color="#7c3aed" icon="◉" />
+        <Link href="/approvals" className="no-underline">
+          <StatCard label="Items to Approve"    value={pendingApprovalsCount} sub="review required"   color="#7c3aed" icon="◉" />
         </Link>
       </div>
 

@@ -9,14 +9,13 @@ import { isCompleted } from '@/lib/monday/helpers'
 import { SyncButton } from './sync-button'
 import { RetainerSummaryCompact, sumRetainerProjects } from './retainer-summary'
 
-export function AdminDashboard({ companies, projects, quotes, requests }: {
+export function AdminDashboard({ companies, projects, requests, pendingQuotesCount }: {
   companies: any[]
   projects: any[]
-  quotes: any[]
   requests: any[]
+  pendingQuotesCount: number    // pending Monday quotes — drives "Quotes Pending"
 }) {
   const activeClients  = companies.filter(c => c.status === 'active').length
-  const pendingQuotes  = quotes.filter(q => q.status === 'Awaiting Approval').length
   const openRequests   = requests.filter(r => r.status !== 'Completed').length
   const liveProjects   = projects.filter(p => !isCompleted(p.status)).length
 
@@ -39,10 +38,12 @@ export function AdminDashboard({ companies, projects, quotes, requests }: {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3.5 mb-6 md:mb-7">
-        <StatCard label="Active Clients"  value={activeClients} sub={`${companies.length} total`} color="#22a861" icon="◈" />
-        <StatCard label="Live Projects"   value={liveProjects}  sub="across all Monday boards"    color="#2563eb" icon="◆" />
-        <StatCard label="Quotes Pending"  value={pendingQuotes} sub="awaiting approval"            color="#D42020" icon="◎" />
-        <StatCard label="Open Requests"   value={openRequests}  sub="need PM review"              color="#7c3aed" icon="⊕" />
+        <StatCard label="Active Clients"  value={activeClients}      sub={`${companies.length} total`} color="#22a861" icon="◈" />
+        <StatCard label="Live Projects"   value={liveProjects}       sub="across all Monday boards"   color="#2563eb" icon="◆" />
+        <Link href="/quotes" className="no-underline">
+          <StatCard label="Quotes Pending"  value={pendingQuotesCount} sub="awaiting approval"          color="#D42020" icon="◎" />
+        </Link>
+        <StatCard label="Open Requests"   value={openRequests}       sub="need PM review"             color="#7c3aed" icon="⊕" />
       </div>
 
       {retainerCompanies.length > 0 && (

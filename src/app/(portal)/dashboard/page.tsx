@@ -1,8 +1,21 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { fetchQuotes } from '@/lib/monday/quotes'
+import { projectAwaitingApproval } from '@/lib/monday/helpers'
 import { AdminDashboard } from './admin-dashboard'
 import { PMDashboard } from './pm-dashboard'
 import { ClientDashboard } from './client-dashboard'
+
+export const dynamic = 'force-dynamic'
+
+const isPendingQuoteStage = (status: string) =>
+  status === 'Initial Proposal' || status === 'Proposal sent'
+
+// fetchQuotes can throw if Monday is unreachable — never let that block the
+// dashboard. On failure we just show 0 for the affected counter.
+async function safeFetchQuotes(filterEmail: string | null) {
+  try { return await fetchQuotes(filterEmail) } catch { return [] }
+}
 
 export default async function DashboardPage() {
   const supabase = await createClient()
@@ -13,13 +26,19 @@ export default async function DashboardPage() {
   if (!profile) redirect('/login')
 
   if (profile.role === 'superadmin') {
-    const [{ data: companies }, { data: projects }, { data: quotes }, { data: requests }] = await Promise.all([
+    const [{ data: companies }, { data: projects }, mondayQuotes, { data: requests }] = await Promise.all([
       supabase.from('companies').select('*').order('created_at'),
-      supabase.from('projects').select('id, company_id, name, status, monday_state, act_mtd_hrs, fc_to_come_hrs').eq('monday_state', 'active'),
-      supabase.from('quotes').select('*'),
+      supabase.from('projects').select('id, company_id, name, status, monday_state, fc_end_month_b, fc_to_come_hrs').eq('monday_state', 'active'),
+      safeFetchQuotes(null),
       supabase.from('requests').select('*, profiles:user_id(name), companies(name)').order('created_at', { ascending: false }),
     ])
-    return <AdminDashboard companies={companies ?? []} projects={projects ?? []} quotes={quotes ?? []} requests={requests ?? []} />
+    const pendingQuotesCount = mondayQuotes.filter(q => isPendingQuoteStage(q.status)).length
+    return <AdminDashboard
+      companies={companies ?? []}
+      projects={projects ?? []}
+      requests={requests ?? []}
+      pendingQuotesCount={pendingQuotesCount}
+    />
   }
 
   if (profile.role === 'pm') {
@@ -41,7 +60,8 @@ export default async function DashboardPage() {
     return <div className="p-10 text-gray-400">No company assigned. Contact your administrator.</div>
   }
 
-  const [{ data: projects }, { data: quotes }, { data: approvals }, { data: company }] = await Promise.all([
+  const filterEmail = profile.email ?? user.email ?? ''
+  const [{ data: projects }, { data: quotes }, { data: approvals }, { data: company }, mondayQuotes] = await Promise.all([
     supabase.from('projects')
       .select('*, tasks(id, name, status, monday_state, sort_order, created_at)')
       .eq('company_id', profile.company_id)
@@ -50,7 +70,21 @@ export default async function DashboardPage() {
     supabase.from('quotes').select('*').eq('company_id', profile.company_id).order('issued_date', { ascending: false }),
     supabase.from('approvals').select('*').eq('company_id', profile.company_id).order('created_at', { ascending: false }),
     supabase.from('companies').select('*, sites(*)').eq('id', profile.company_id).single(),
+    safeFetchQuotes(filterEmail),
   ])
 
-  return <ClientDashboard profile={profile} company={company} projects={projects ?? []} quotes={quotes ?? []} approvals={approvals ?? []} />
+  // Pending counts mirror what /quotes and /approvals show for this client.
+  const pendingQuotesCount   = mondayQuotes.filter(q => isPendingQuoteStage(q.status)).length
+  const pendingProjectsCount = (projects ?? []).filter(projectAwaitingApproval).length
+  const pendingApprovalsCount = pendingQuotesCount + pendingProjectsCount
+
+  return <ClientDashboard
+    profile={profile}
+    company={company}
+    projects={projects ?? []}
+    quotes={quotes ?? []}
+    approvals={approvals ?? []}
+    pendingQuotesCount={pendingQuotesCount}
+    pendingApprovalsCount={pendingApprovalsCount}
+  />
 }

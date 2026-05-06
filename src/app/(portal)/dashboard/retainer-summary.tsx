@@ -21,15 +21,17 @@ function formatHours(n: number | null | undefined): string {
   return `${n.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} hrs`
 }
 
-// Helper that aggregates an array of projects (each with act_mtd_hrs +
-// fc_to_come_hrs) into the two sums needed by the widget.
-export function sumRetainerProjects(projects: { act_mtd_hrs?: number | null; fc_to_come_hrs?: number | null; monday_state?: string | null }[]) {
+// Aggregates per-project hours into the two sums the widget needs.
+//
+// Actual MTD = SUM(projects.fc_end_month_b)   ← Monday "F/C to end of month NUi"
+// F/C booked = SUM(projects.fc_to_come_hrs)   ← Monday "F/C to come NUi"
+export function sumRetainerProjects(projects: { fc_end_month_b?: number | null; fc_to_come_hrs?: number | null; monday_state?: string | null }[]) {
   let actualMtdHrs = 0
   let fcToComeHrs  = 0
   for (const p of projects ?? []) {
     if (p?.monday_state && p.monday_state !== 'active') continue
-    if (typeof p?.act_mtd_hrs === 'number' && Number.isFinite(p.act_mtd_hrs)) actualMtdHrs += p.act_mtd_hrs
-    if (typeof p?.fc_to_come_hrs === 'number' && Number.isFinite(p.fc_to_come_hrs)) fcToComeHrs += p.fc_to_come_hrs
+    if (typeof p?.fc_end_month_b === 'number' && Number.isFinite(p.fc_end_month_b)) actualMtdHrs += p.fc_end_month_b
+    if (typeof p?.fc_to_come_hrs === 'number' && Number.isFinite(p.fc_to_come_hrs)) fcToComeHrs   += p.fc_to_come_hrs
   }
   return { actualMtdHrs, fcToComeHrs }
 }
