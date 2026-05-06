@@ -21,17 +21,34 @@ function formatHours(n: number | null | undefined): string {
   return `${n.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} hrs`
 }
 
+// Postgres `numeric` columns are returned by PostgREST/Supabase as STRINGS
+// (preserves arbitrary precision), so a `typeof === 'number'` guard would
+// reject every row and leave the sum at zero. Coerce defensively.
+function toNumber(v: unknown): number | null {
+  if (v === null || v === undefined) return null
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v === 'string') {
+    const trimmed = v.trim()
+    if (!trimmed) return null
+    const n = Number(trimmed)
+    return Number.isFinite(n) ? n : null
+  }
+  return null
+}
+
 // Aggregates per-project hours into the two sums the widget needs.
 //
 // Actual MTD = SUM(projects.fc_end_month_b)   ← Monday "F/C to end of month NUi"
 // F/C booked = SUM(projects.fc_to_come_hrs)   ← Monday "F/C to come NUi"
-export function sumRetainerProjects(projects: { fc_end_month_b?: number | null; fc_to_come_hrs?: number | null; monday_state?: string | null }[]) {
+export function sumRetainerProjects(projects: { fc_end_month_b?: number | string | null; fc_to_come_hrs?: number | string | null; monday_state?: string | null }[]) {
   let actualMtdHrs = 0
   let fcToComeHrs  = 0
   for (const p of projects ?? []) {
     if (p?.monday_state && p.monday_state !== 'active') continue
-    if (typeof p?.fc_end_month_b === 'number' && Number.isFinite(p.fc_end_month_b)) actualMtdHrs += p.fc_end_month_b
-    if (typeof p?.fc_to_come_hrs === 'number' && Number.isFinite(p.fc_to_come_hrs)) fcToComeHrs   += p.fc_to_come_hrs
+    const a = toNumber(p?.fc_end_month_b)
+    const b = toNumber(p?.fc_to_come_hrs)
+    if (a !== null) actualMtdHrs += a
+    if (b !== null) fcToComeHrs  += b
   }
   return { actualMtdHrs, fcToComeHrs }
 }
