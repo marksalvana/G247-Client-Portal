@@ -1,129 +1,166 @@
 'use client'
 
-import { useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { Card } from '@/components/ui/card'
+import { useMemo, useState } from 'react'
+import { Card, StatCard } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/badge'
-import { Btn, EmptyState } from '@/components/ui/form'
+import { EmptyState } from '@/components/ui/form'
 import { formatDate } from '@/lib/utils'
 import { ProjectExpand } from '../projects/project-expand'
+import { QuoteCard } from '../quotes/quote-card'
+import type { Quote } from '@/lib/monday/quotes'
+
+type Tab = 'all' | 'quotes' | 'projects'
 
 export function ApprovalsClient({
   profile,
   pendingProjects,
-  legacyApprovals,
+  pendingQuotes,
+  quotesError,
+  isStaff,
 }: {
   profile: any
   pendingProjects: any[]
-  legacyApprovals: any[]
+  pendingQuotes: Quote[]
+  quotesError: string | null
+  isStaff: boolean
 }) {
   const [openProjectId, setOpenProjectId] = useState<string | null>(null)
-  const [legacy, setLegacy] = useState(legacyApprovals)
+  const [tab, setTab] = useState<Tab>('all')
 
   const openProject = pendingProjects.find(p => p.id === openProjectId) ?? null
+  const totalCount = pendingQuotes.length + pendingProjects.length
 
-  const updateLegacyStatus = async (id: string, status: string) => {
-    const supabase = createClient()
-    await supabase.from('approvals').update({ status }).eq('id', id)
-    setLegacy(legacy.map(a => a.id === id ? { ...a, status } : a))
-  }
+  const showQuotes   = tab !== 'projects' && pendingQuotes.length > 0
+  const showProjects = tab !== 'quotes'   && pendingProjects.length > 0
 
+  // Detail-panel layout: quotes/projects list on the left, ProjectExpand on
+  // the right when a project is opened. Mobile: right panel takes over.
   return (
-    <div className="flex flex-col md:flex-row h-full overflow-hidden">
-      {/* List */}
-      <div
-        className={`${openProjectId ? 'hidden md:block md:w-[460px] md:flex-none' : 'w-full flex-1 min-h-0 md:flex-none'} p-4 md:p-7 overflow-y-auto overscroll-contain md:border-r border-[#e8e6e3] transition-all`}
-      >
-        <div className="mb-6">
-          <h1 className="text-2xl font-extrabold">Approvals</h1>
-          <p className="text-[13.5px] text-gray-400 mt-1">Projects waiting on your sign-off, plus any legacy approval items.</p>
+    <div className="flex flex-col md:flex-row gap-4 md:gap-6">
+      <div className={`${openProjectId ? 'hidden md:block md:w-[460px] md:flex-none' : 'w-full flex-1 min-h-0'} transition-all`}>
+        {quotesError && (
+          <div className="mb-5 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-[13px] text-red-700">
+            Couldn't load quotes: {quotesError}
+          </div>
+        )}
+
+        <div className="grid grid-cols-3 gap-2.5 md:gap-3.5 mb-5">
+          <StatCard label="Total"    value={totalCount}            sub="awaiting you"  color="#1a1a1a" icon="◷" onClick={() => setTab('all')} />
+          <StatCard label="Quotes"   value={pendingQuotes.length}  sub="pending"        color="#c97a10" icon="◎" onClick={() => setTab('quotes')} />
+          <StatCard label="Projects" value={pendingProjects.length} sub="in approval"   color="#7c3aed" icon="◉" onClick={() => setTab('projects')} />
         </div>
 
-        {/* Pending projects */}
-        <section className="mb-8">
-          <div className="text-[11px] font-bold uppercase tracking-[1.1px] text-gray-400 mb-3">Pending client approval</div>
-          {pendingProjects.length === 0 ? (
-            <EmptyState message="Nothing waiting on your approval right now" />
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              {pendingProjects.map(p => (
-                <Card
-                  key={p.id}
-                  onClick={() => setOpenProjectId(p.id)}
-                  className={openProjectId === p.id ? '!border-[#D42020] !border-[1.5px] !bg-red-50/30' : ''}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[15px] font-bold leading-snug break-words mb-1">{p.name}</div>
-                      <div className="text-[12.5px] text-gray-400">
-                        {p.companies?.name ?? 'Unknown company'}
-                        {p.brand && <> · {p.brand}</>}
-                        {p.next_c_review_date && <> · Due {formatDate(p.next_c_review_date, { day: 'numeric', month: 'short', year: 'numeric' })}</>}
-                      </div>
-                    </div>
-                    <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
-                      <StatusBadge status={p.c_approval_status ?? 'On Approval'} />
-                      {p.fast_track && (
-                        <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full"
-                          style={p.fast_track.toLowerCase().includes('fast')
-                            ? { background: 'rgba(212,32,32,0.12)', color: '#D42020' }
-                            : { background: '#f5f4f2', color: '#4a4a4a' }}>
-                          {p.fast_track}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
-        </section>
+        <div className="flex items-center gap-2 mb-4 flex-wrap">
+          {(['all', 'quotes', 'projects'] as Tab[]).map(t => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold border transition-colors ${
+                tab === t
+                  ? 'bg-[#D42020] text-white border-[#D42020]'
+                  : 'bg-white text-gray-600 border-[#e8e6e3] hover:border-gray-400'
+              }`}
+            >
+              {t === 'all' ? 'All' : t === 'quotes' ? 'Quotes' : 'Projects'}
+            </button>
+          ))}
+        </div>
 
-        {/* Legacy approval rows (non-Monday) */}
-        {legacy.length > 0 && (
-          <section>
-            <div className="text-[11px] font-bold uppercase tracking-[1.1px] text-gray-400 mb-3">Other approvals</div>
-            <div className="flex flex-col gap-2.5">
-              {legacy.map(a => (
-                <Card key={a.id}>
-                  <div className="flex items-center gap-4 flex-wrap">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2.5 mb-1 flex-wrap">
-                        <span className="text-[15px] font-bold">{a.title}</span>
-                        <StatusBadge status={a.status} />
-                      </div>
-                      <div className="text-[12.5px] text-gray-400">
-                        {a.type} · {a.projects?.name} · Submitted {formatDate(a.created_at, { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </div>
-                    </div>
+        {totalCount === 0 ? (
+          <EmptyState icon="✓" message="Nothing awaiting your approval right now." />
+        ) : (
+          <div className="flex flex-col gap-7">
+            {showQuotes && (
+              <section>
+                <div className="text-[11px] font-bold uppercase tracking-[1.1px] text-gray-400 mb-3">
+                  Quotes awaiting your approval
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(360px,1fr))] gap-4">
+                  {pendingQuotes.map(q => (
+                    <QuoteCard key={q.mondayItemId} quote={q} isStaff={isStaff} />
+                  ))}
+                </div>
+              </section>
+            )}
 
-                    {a.status === 'Pending' && (
-                      <div className="flex gap-2 flex-shrink-0 flex-wrap">
-                        <Btn variant="success" onClick={() => updateLegacyStatus(a.id, 'Approved')}>✓ Approve</Btn>
-                        <Btn variant="secondary" onClick={() => updateLegacyStatus(a.id, 'Changes Requested')}>Request Changes</Btn>
-                        {a.sites?.bugherd_url && (
-                          <a href={a.sites.bugherd_url} target="_blank" rel="noopener noreferrer"
-                            className="px-4 py-2 border-[1.5px] rounded-lg text-[13px] font-semibold no-underline transition-colors hover:bg-red-50"
-                            style={{ borderColor: '#D42020', color: '#D42020' }}>
-                            View in BugHerd ↗
-                          </a>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </section>
+            {showProjects && (
+              <section>
+                <div className="text-[11px] font-bold uppercase tracking-[1.1px] text-gray-400 mb-3">
+                  Projects awaiting your approval
+                </div>
+                <div className="flex flex-col gap-2.5">
+                  {pendingProjects.map(p => (
+                    <ProjectApprovalCard
+                      key={p.id}
+                      project={p}
+                      isOpen={openProjectId === p.id}
+                      onOpen={() => setOpenProjectId(p.id)}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         )}
       </div>
 
-      {/* Detail panel */}
       {openProject && (
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-7">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
           <ProjectExpand project={openProject} showApprovalActions onClose={() => setOpenProjectId(null)} />
         </div>
       )}
     </div>
+  )
+}
+
+function ProjectApprovalCard({ project: p, isOpen, onOpen }: {
+  project: any
+  isOpen: boolean
+  onOpen: () => void
+}) {
+  // Surface the actual signal that put this project in the list — either
+  // the matching stage or the matching active subitem name.
+  const reason = useMemo(() => {
+    const matches = (s: string | null | undefined) => (s ?? '').toLowerCase().includes('approv')
+    if (matches(p.current_stage)) return p.current_stage as string
+    if (matches(p.stage))         return p.stage as string
+    const task = (p.tasks ?? []).find((t: any) =>
+      t?.monday_state === 'active' && matches(t?.name)
+    )
+    return task?.name ?? null
+  }, [p])
+
+  return (
+    <Card
+      onClick={onOpen}
+      className={isOpen ? '!border-[#D42020] !border-[1.5px] !bg-red-50/30' : ''}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-bold leading-snug break-words mb-1">{p.name}</div>
+          <div className="text-[12.5px] text-gray-400 mb-1.5">
+            {p.companies?.name ?? 'Unknown company'}
+            {p.brand && <> · {p.brand}</>}
+            {p.next_c_review_date && <> · Due {formatDate(p.next_c_review_date, { day: 'numeric', month: 'short', year: 'numeric' })}</>}
+          </div>
+          {reason && (
+            <div className="text-[11.5px] font-semibold text-amber-700 bg-amber-50 inline-flex items-center px-2 py-0.5 rounded-full">
+              ◷ {reason}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
+          <StatusBadge status={p.c_approval_status ?? 'Pending'} />
+          {p.fast_track && (
+            <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full"
+              style={p.fast_track.toLowerCase().includes('fast')
+                ? { background: 'rgba(212,32,32,0.12)', color: '#D42020' }
+                : { background: '#f5f4f2', color: '#4a4a4a' }}>
+              {p.fast_track}
+            </span>
+          )}
+        </div>
+      </div>
+    </Card>
   )
 }

@@ -1,20 +1,26 @@
-import { createClient } from '@/lib/supabase/server'
+import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { fetchQuotes } from '@/lib/monday/quotes'
+import { projectAwaitingApproval } from '@/lib/monday/helpers'
 import { ApprovalsClient } from './approvals-client'
-import { isPendingApproval } from '@/lib/monday/helpers'
+import { QuotesSkeleton } from '../quotes/quotes-skeleton'
+
+export const dynamic = 'force-dynamic'
 
 export default async function ApprovalsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, name, email, role, company_id')
+    .eq('id', user.id)
+    .single()
   if (!profile) redirect('/login')
 
-  let approvalsQuery = supabase
-    .from('approvals')
-    .select('*, projects(name,company_id), sites(name,url,bugherd_url), companies(name)')
-    .order('created_at', { ascending: false })
+  const isStaff = profile.role === 'pm' || profile.role === 'superadmin'
 
   let projectsQuery = supabase
     .from('projects')
@@ -26,33 +32,68 @@ export default async function ApprovalsPage() {
       c_approval_status, c_approval_files, client_submission_files, q_files,
       progress, monday_item_id, monday_state, company_id, created_at,
       companies(name),
-      tasks(id, status, monday_state)
+      tasks(id, name, status, monday_state)
     `)
     .eq('monday_state', 'active')
     .order('next_c_review_date', { ascending: true, nullsFirst: false })
 
   if (profile.role === 'pm') {
     projectsQuery = projectsQuery.eq('pm_id', user.id)
-  } else if (profile.company_id) {
-    approvalsQuery = approvalsQuery.eq('company_id', profile.company_id)
+  } else if (!isStaff && profile.company_id) {
     projectsQuery = projectsQuery.eq('company_id', profile.company_id)
   }
 
-  const [{ data: approvals }, { data: projects }] = await Promise.all([approvalsQuery, projectsQuery])
+  const { data: projects } = await projectsQuery
 
-  // Surface only projects whose C. Approval Status is currently pending.
   const pendingProjects = (projects ?? [])
-    .filter(p => isPendingApproval(p.c_approval_status))
+    .filter(projectAwaitingApproval)
     .map(p => ({
       ...p,
       tasks: (p.tasks ?? []).filter((t: any) => t.monday_state === 'active'),
     }))
 
+  const filterEmail = isStaff ? null : (profile.email ?? user.email ?? '')
+
+  return (
+    <div className="p-4 md:p-9 overflow-y-auto h-full">
+      <div className="mb-6">
+        <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>
+          {isStaff ? 'Across all clients' : 'Awaiting your sign-off'}
+        </div>
+        <h1 className="text-xl md:text-2xl font-extrabold">Approvals</h1>
+        <p className="text-[13px] text-gray-400 mt-1">
+          Quotes pending your decision and projects currently in an approval stage.
+        </p>
+      </div>
+
+      <Suspense fallback={<QuotesSkeleton />}>
+        <ApprovalsContent profile={profile} pendingProjects={pendingProjects} filterEmail={filterEmail} isStaff={isStaff} />
+      </Suspense>
+    </div>
+  )
+}
+
+async function ApprovalsContent({ profile, pendingProjects, filterEmail, isStaff }: {
+  profile: any
+  pendingProjects: any[]
+  filterEmail: string | null
+  isStaff: boolean
+}) {
+  let pendingQuotes: any[] = []
+  let quotesError: string | null = null
+  try {
+    const all = await fetchQuotes(filterEmail)
+    pendingQuotes = all.filter(q => q.status === 'Initial Proposal' || q.status === 'Proposal sent')
+  } catch (e: any) {
+    quotesError = e?.message ?? 'Failed to load quotes from Monday'
+  }
   return (
     <ApprovalsClient
       profile={profile}
       pendingProjects={pendingProjects}
-      legacyApprovals={approvals ?? []}
+      pendingQuotes={pendingQuotes}
+      quotesError={quotesError}
+      isStaff={isStaff}
     />
   )
 }

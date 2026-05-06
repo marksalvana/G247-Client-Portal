@@ -323,6 +323,24 @@ export function isPendingApproval(c_approval_status: string | null | undefined) 
   return s === 'on approval' || s === 'send out for approval' || s.includes('sending')
 }
 
+// Broader approval signal used by the /approvals page: a project is awaiting
+// approval if its current stage / Stage column contains "approv", OR any of
+// its currently-active subitems is named with "approv". This catches Monday
+// stages like "Awaiting Client Approval" / "Out for Approval" plus subitem
+// rows like "Approve creative" without depending on the C. Approval Status
+// pulldown being set explicitly.
+export function projectAwaitingApproval(project: any): boolean {
+  const matches = (s: string | null | undefined) => (s ?? '').toLowerCase().includes('approv')
+  if (matches(project?.current_stage)) return true
+  if (matches(project?.stage))         return true
+  const tasks = Array.isArray(project?.tasks) ? project.tasks : []
+  return tasks.some((t: any) =>
+    t?.monday_state === 'active'
+    && !isCompleted(t?.status ?? '')
+    && matches(t?.name)
+  )
+}
+
 // ── Dashboard helpers (unchanged surface area) ──────────────────────────────
 
 export function getCurrentTask(tasks: any[] | null | undefined) {
