@@ -46,17 +46,33 @@ export async function getBoardItems(boardId: string) {
 // nested board.columns) so that cron-driven sync picks them up in a single
 // call. The subitem board's columns are fetched once per sync run via
 // getSubitemBoardColumns and threaded into the normalizer separately.
+//
+// Mirror + formula cells return useless `text` (literal "Column value type
+// is not supported" / empty) — pull `display_value` via fragments so the
+// extractors can fall back when needed.
 const ITEM_FRAGMENT = `
   id
   name
   state
   group { id title color }
-  column_values { id text value }
+  column_values {
+    id
+    text
+    value
+    ... on MirrorValue  { display_value }
+    ... on FormulaValue { display_value }
+  }
   subitems {
     id
     name
     state
-    column_values { id text value }
+    column_values {
+      id
+      text
+      value
+      ... on MirrorValue  { display_value }
+      ... on FormulaValue { display_value }
+    }
   }
 `
 

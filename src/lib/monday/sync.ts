@@ -66,6 +66,16 @@ function buildProjectRow(item: any, columns: any[], subColumns: any[], companyId
     q_files:                 normalized.q_files,
     contact_name:            normalized.contact_name,
     progress:                normalized.progress,
+    sla_met:                 normalized.sla_met,
+    client_v0_review_start:  normalized.client_v0_review_start,
+    client_v0_review_end:    normalized.client_v0_review_end,
+    client_v0_approval_wd:   normalized.client_v0_approval_wd,
+    fc_end_month_f:          normalized.fc_end_month_f,
+    act_mtd_f:               normalized.act_mtd_f,
+    act_hrs_f:               normalized.act_hrs_f,
+    version_number:          normalized.version_number,
+    version_cat:             normalized.version_cat,
+    act_hours_td:            normalized.act_hours_td,
     last_synced_at:          now,
   }
 }
@@ -92,12 +102,22 @@ function buildTaskRows(
         : rawState === 'archived' ? 'archived'
         : 'active'
       taskRows.push({
-        project_id:        parentId,
-        monday_subitem_id: sub.id,
-        monday_state:      effectiveState,
-        name:              n.name,
+        project_id:           parentId,
+        monday_subitem_id:    sub.id,
+        monday_state:         effectiveState,
+        name:                 n.name,
         status,
-        last_synced_at:    now,
+        role:                 n.role,
+        task_owner:           n.task_owner,
+        turnaround_start:     n.turnaround_start,
+        turnaround_end:       n.turnaround_end,
+        c_approval_files:     n.c_approval_files,
+        c_approval_feedback:  n.c_approval_feedback,
+        c_amend_files:        n.c_amend_files,
+        c_approval_status:    n.c_approval_status,
+        c_approval_update:    n.c_approval_update,
+        c_approver:           n.c_approver,
+        last_synced_at:       now,
       })
     }
   }

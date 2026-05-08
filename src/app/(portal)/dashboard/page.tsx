@@ -63,7 +63,12 @@ export default async function DashboardPage() {
   const filterEmail = profile.email ?? user.email ?? ''
   const [{ data: projects }, { data: quotes }, { data: approvals }, { data: company }, mondayQuotes] = await Promise.all([
     supabase.from('projects')
-      .select('*, tasks(id, name, status, monday_state, sort_order, created_at)')
+      .select(`*, tasks(
+        id, name, status, monday_state, sort_order, created_at,
+        role, task_owner, turnaround_start, turnaround_end,
+        c_approval_files, c_approval_feedback, c_amend_files,
+        c_approval_status, c_approval_update, c_approver
+      )`)
       .eq('company_id', profile.company_id)
       .eq('monday_state', 'active')
       .order('created_at', { ascending: false }),

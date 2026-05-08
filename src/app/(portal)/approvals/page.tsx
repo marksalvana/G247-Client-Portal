@@ -31,8 +31,15 @@ export default async function ApprovalsPage() {
       fc_end_month_a, fc_end_month_b,
       c_approval_status, c_approval_files, client_submission_files, q_files,
       progress, monday_item_id, monday_state, company_id, created_at,
+      sla_met, client_v0_review_start, client_v0_review_end, client_v0_approval_wd,
+      fc_end_month_f, act_mtd_f, act_hrs_f, version_number, version_cat, act_hours_td,
       companies(name),
-      tasks(id, name, status, monday_state)
+      tasks(
+        id, name, status, monday_state, sort_order, created_at,
+        role, task_owner, turnaround_start, turnaround_end,
+        c_approval_files, c_approval_feedback, c_amend_files,
+        c_approval_status, c_approval_update, c_approver
+      )
     `)
     .eq('monday_state', 'active')
     .order('next_c_review_date', { ascending: true, nullsFirst: false })

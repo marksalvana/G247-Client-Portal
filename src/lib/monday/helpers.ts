@@ -36,7 +36,23 @@ export function getCellByColumnId(item: any, columnId: string) {
 
 export function getTextByTitle(item: any, columns: any[], title: string): string | null {
   const cell = getCellByTitle(item, columns, title)
-  return cleanText(cell?.text)
+  return getResolvedCellText(cell)
+}
+
+// Reads cell text robustly across types:
+//   - Mirror/Formula cells return literal `text: "Column value type is not
+//     supported"` (or empty) — prefer `display_value` provided by the
+//     MirrorValue / FormulaValue GraphQL fragments.
+//   - "null" string from FormulaValue.display_value (when an upstream input
+//     resolves to null) is treated as no value.
+export function getResolvedCellText(cell: any): string | null {
+  if (!cell) return null
+  const display = (cell.display_value ?? '').toString().trim()
+  if (display && display.toLowerCase() !== 'null') return display
+  const text = (cell.text ?? '').toString().trim()
+  if (!text) return null
+  if (text === 'Column value type is not supported') return null
+  return text
 }
 
 function cleanText(text: any): string | null {
@@ -118,17 +134,45 @@ export function extractSubitemStatus(item: any, columns: any[]): string {
   return ''
 }
 
-// ── Subitem normaliser (only what tasks rows still need) ─────────────────────
+// ── Subitem normaliser (also exposes the fields ProjectExpand renders) ──────
+
+// Extract a "From – To" pair out of a Monday timeline cell. The cell's `text`
+// field is "YYYY-MM-DD - YYYY-MM-DD" when set; `value` is JSON {from, to}.
+function parseTimeline(cell: any): { from: string | null; to: string | null } {
+  if (!cell) return { from: null, to: null }
+  try {
+    const v = cell.value ? JSON.parse(cell.value) : null
+    if (v?.from || v?.to) return { from: v.from ?? null, to: v.to ?? null }
+  } catch {}
+  const m = String(cell.text ?? '').match(/(\d{4}-\d{2}-\d{2})\s*-\s*(\d{4}-\d{2}-\d{2})/)
+  if (m) return { from: m[1], to: m[2] }
+  return { from: null, to: null }
+}
 
 export function normalizeMondaySubitem(sub: any, parentColumns: any[], subColumns?: any[]) {
   const cols = (subColumns && subColumns.length > 0) ? subColumns : parentColumns
   const checked = extractCompletedCheckbox(sub, cols)
   const rawStatus = extractSubitemStatus(sub, cols)
+
+  const timeline = parseTimeline(getCellByTitle(sub, cols, '🚫 Turnaround Timeline') ?? getCellByTitle(sub, cols, 'Turnaround Timeline'))
+
   return {
     id:       sub.id,
     name:     sub.name,
     status:   checked ? 'Done' : rawStatus,
     due_date: getTextByTitle(sub, cols, '🚫 Plan Date Completed') ?? getTextByTitle(sub, cols, 'Plan Date Completed'),
+
+    // Extended fields surfaced by the project detail panel.
+    role:                 getTextByTitle(sub, cols, '🚫 Role') ?? getTextByTitle(sub, cols, 'Role'),
+    task_owner:           getTextByTitle(sub, cols, 'Task Owner'),
+    turnaround_start:     parseDateOrNull(timeline.from),
+    turnaround_end:       parseDateOrNull(timeline.to),
+    c_approval_files:     parseFiles(getCellByTitle(sub, cols, 'C. Approval Files')),
+    c_approval_feedback:  getTextByTitle(sub, cols, 'C. Approval Feedback'),
+    c_amend_files:        parseFiles(getCellByTitle(sub, cols, 'C. Amend Files')),
+    c_approval_status:    getTextByTitle(sub, cols, 'C. Approval Status'),
+    c_approval_update:    parseDateOrNull(getTextByTitle(sub, cols, 'C. Approval update')),
+    c_approver:           getTextByTitle(sub, cols, 'C. Approver'),
   }
 }
 
@@ -161,6 +205,17 @@ export type NormalizedProject = {
   contact_name: string | null
   progress: number
   company_id: string | undefined
+  // Extended detail fields surfaced on the project detail panel.
+  sla_met: string | null
+  client_v0_review_start: string | null
+  client_v0_review_end:   string | null
+  client_v0_approval_wd:  string | null
+  fc_end_month_f:         string | null
+  act_mtd_f:              string | null
+  act_hrs_f:              string | null
+  version_number:         string | null
+  version_cat:            string | null
+  act_hours_td:           string | null
 }
 
 export function normalizeMondayItem(
@@ -207,6 +262,19 @@ export function normalizeMondayItem(
     return text.split(',')[0]?.trim() ?? null
   })()
 
+  // Extended detail fields rendered on ProjectExpand.
+  const slaMet              = getTextByTitle(item, columns, 'SLA Met?')
+  const cv0Start            = parseDateOrNull(getTextByTitle(item, columns, 'C. Rev v0 Start'))
+  const cv0End              = parseDateOrNull(getTextByTitle(item, columns, 'C. Rev v0 End'))
+  const cv0ApprovalWd       = getTextByTitle(item, columns, 'C. v0 w.d.')
+  const fcEndMonthF         = getTextByTitle(item, columns, 'F/C to end of month F')
+  const actMtdF             = getTextByTitle(item, columns, 'ACT MTD F')
+  const actHrsF             = getTextByTitle(item, columns, 'ACT hrs F')
+  const versionNumber       = getTextByTitle(item, columns, 'Version #')
+  const versionCat          = getTextByTitle(item, columns, 'Version Cat')
+  const actHoursTd          = getTextByTitle(item, columns, 'TBD 🚫 Act. Hours TD')
+                           ?? getTextByTitle(item, columns, 'TBD Act. Hours TD')
+
   return {
     id:                      item.id,
     name:                    item.name,
@@ -234,6 +302,16 @@ export function normalizeMondayItem(
     contact_name:            contactName,
     progress:                computeProgress(item, columns, stage ?? '', subColumns),
     company_id:              companyId,
+    sla_met:                 slaMet,
+    client_v0_review_start:  cv0Start,
+    client_v0_review_end:    cv0End,
+    client_v0_approval_wd:   cv0ApprovalWd,
+    fc_end_month_f:          fcEndMonthF,
+    act_mtd_f:               actMtdF,
+    act_hrs_f:               actHrsF,
+    version_number:          versionNumber,
+    version_cat:             versionCat,
+    act_hours_td:            actHoursTd,
   }
 }
 
