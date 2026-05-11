@@ -184,7 +184,7 @@ function ProjectCard({ project, selected, onClick }: { project: any; selected: b
       <div className="grid grid-cols-3 gap-3 text-[13px]">
         <CardField label="F/C to end of month A" value={fcA} />
         <CardField label="P. Kick-Off" value={project.p_kick_off ? formatDate(project.p_kick_off, { day: 'numeric', month: 'short', year: 'numeric' }) : null} />
-        <CardField label="F/C to end of month B" value={fcB} />
+        <CardField label="ACT MTD" value={fcB} />
       </div>
 
       <div className="mt-4 pt-3 border-t border-[#e8e6e3] flex items-center justify-between text-xs text-gray-400">
