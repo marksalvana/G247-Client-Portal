@@ -26,10 +26,13 @@ const FEEDBACK_FILTER_LABEL: Record<string, string> = {
   all:     'Needs your feedback',
 }
 
-function formatNumber(n: number | null | undefined) {
+// Postgres `numeric` columns are returned by PostgREST/Supabase as strings —
+// a `Number.isFinite(n)` guard on the raw value would always fail. Coerce first.
+function formatNumber(n: number | string | null | undefined) {
   if (n === null || n === undefined) return null
-  if (Number.isFinite(n)) return n.toLocaleString(undefined, { maximumFractionDigits: 2 })
-  return null
+  const num = typeof n === 'number' ? n : Number(String(n).trim())
+  if (!Number.isFinite(num)) return null
+  return num.toLocaleString(undefined, { maximumFractionDigits: 2 })
 }
 
 export function ProjectsClient({ profile, projects }: { profile: any; projects: any[] }) {
