@@ -59,6 +59,11 @@ export function CompaniesClient({ companies, pms, companyPms }: {
     try {
       const retainerAnnual = parseHours(form.retainer_hours_annual)
       const retainerMtd    = parseHours(form.retainer_hours_mtd_target)
+      const newBoardId     = form.monday_board_id || null
+
+      // Detect a board switch so we know to wipe + re-sync afterwards.
+      const oldBoardId   = editing ? (editing.monday_board_id ?? null) : null
+      const boardChanged = !!editing && oldBoardId !== newBoardId
 
       let companyId: string
       if (editing) {
@@ -67,7 +72,7 @@ export function CompaniesClient({ companies, pms, companyPms }: {
           .update({
             name: form.name,
             industry: form.industry,
-            monday_board_id: form.monday_board_id || null,
+            monday_board_id: newBoardId,
             retainer_hours_annual:     retainerAnnual,
             retainer_hours_mtd_target: retainerMtd,
           })
@@ -82,7 +87,7 @@ export function CompaniesClient({ companies, pms, companyPms }: {
             name: form.name,
             industry: form.industry,
             logo: getInitials(form.name),
-            monday_board_id: form.monday_board_id || null,
+            monday_board_id: newBoardId,
             retainer_hours_annual:     retainerAnnual,
             retainer_hours_mtd_target: retainerMtd,
           })
@@ -111,6 +116,23 @@ export function CompaniesClient({ companies, pms, companyPms }: {
         .update({ pm_id: form.pm_id || null })
         .eq('company_id', companyId)
       if (projErr) throw projErr
+
+      // Board switch: wipe stale projects (tasks/comments cascade) and trigger
+      // a fresh sync against the new board so the dashboard isn't left with
+      // data from the previous board.
+      if (boardChanged) {
+        const { error: wipeErr } = await supabase
+          .from('projects')
+          .delete()
+          .eq('company_id', companyId)
+        if (wipeErr) throw wipeErr
+
+        if (newBoardId) {
+          // Fire-and-forget — the sync runs server-side and may take 30-60s.
+          // We don't block the modal close on it; the user can refresh after.
+          fetch(`/api/sync/monday/${companyId}`, { method: 'POST' }).catch(() => {})
+        }
+      }
 
       setShowModal(false)
       router.refresh()
@@ -219,7 +241,14 @@ export function CompaniesClient({ companies, pms, companyPms }: {
           <div className="px-7 py-5 flex flex-col gap-4">
             <Field label="Company Name" required><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Acme Corporation" /></Field>
             <Field label="Industry"><Input value={form.industry} onChange={e => setForm({ ...form, industry: e.target.value })} placeholder="FMCG, Health & Wellness…" /></Field>
-            <Field label="Monday.com Board ID"><Input value={form.monday_board_id} onChange={e => setForm({ ...form, monday_board_id: e.target.value })} placeholder="1234567890" /></Field>
+            <Field label="Monday.com Board ID">
+              <Input value={form.monday_board_id} onChange={e => setForm({ ...form, monday_board_id: e.target.value })} placeholder="1234567890" />
+              {editing && (editing.monday_board_id ?? '') !== form.monday_board_id && (
+                <div className="text-[11.5px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1.5 mt-1.5">
+                  ⚠ Changing the board will delete every existing project under this company and pull a fresh set from the new board on save.
+                </div>
+              )}
+            </Field>
             <Field label="Project Manager">
               <Select value={form.pm_id} onChange={e => setForm({ ...form, pm_id: e.target.value })}>
                 <option value="">Unassigned</option>
