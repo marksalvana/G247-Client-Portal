@@ -11,25 +11,16 @@ export default async function ProjectsPage() {
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
   if (!profile) redirect('/login')
 
+  // Use `*` so missing columns from migration 011 (if not yet applied in
+  // Supabase) don't break the entire query — the page still renders, the
+  // detail panel just shows "—" for the new fields until the migration runs.
   let query = supabase
     .from('projects')
     .select(`
-      id, name, status, stage, current_stage, brand, business_unit, category,
-      fast_track, contact_name, p_kick_off, next_c_review_date, est_end_date,
-      current_stage_eta, est_hours_to_complete, project_email,
-      fc_end_month_a, fc_end_month_b,
-      c_approval_status, c_approval_files, client_submission_files, q_files,
-      progress, monday_item_id, monday_state, company_id, created_at,
-      sla_met, client_v0_review_start, client_v0_review_end, client_v0_approval_wd,
-      fc_end_month_f, act_mtd_f, act_hrs_f, version_number, version_cat, act_hours_td,
+      *,
       companies(name,logo),
       profiles:pm_id(name,avatar_initials),
-      tasks(
-        id, name, status, monday_state, sort_order, created_at,
-        role, task_owner, turnaround_start, turnaround_end,
-        c_approval_files, c_approval_feedback, c_amend_files,
-        c_approval_status, c_approval_update, c_approver
-      )
+      tasks(*)
     `)
     .eq('monday_state', 'active')
     .order('next_c_review_date', { ascending: true, nullsFirst: false })
