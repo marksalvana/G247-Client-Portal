@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/badge'
@@ -31,7 +31,8 @@ export type ProjectTask = {
 }
 
 export type ProjectForExpand = {
-  id: string
+  id: string                         // Supabase uuid — used by the approval API
+  monday_item_id?: string | null     // Monday item id — used for live-fetch
   name: string
   status?: string | null
   stage?: string | null
@@ -65,7 +66,7 @@ export type ProjectForExpand = {
 }
 
 export function ProjectExpand({
-  project,
+  project: initialProject,
   showApprovalActions = false,
   onClose,
 }: {
@@ -74,6 +75,37 @@ export function ProjectExpand({
   onClose?: () => void
 }) {
   const router = useRouter()
+
+  // Live-fetch project detail from Monday. The Supabase row is shown
+  // immediately as a fallback; once the API returns we merge the live values
+  // on top so detail fields populate regardless of sync / migration state.
+  const [live, setLive] = useState<Partial<ProjectForExpand> | null>(null)
+  const [liveLoading, setLiveLoading] = useState(false)
+  const [liveError, setLiveError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const itemId = initialProject?.monday_item_id
+    if (!itemId) return
+    let cancelled = false
+    setLiveLoading(true); setLiveError(null)
+    fetch(`/api/monday/project/${itemId}`, { cache: 'no-store' })
+      .then(async r => {
+        const json = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(json?.error ?? `HTTP ${r.status}`)
+        return json
+      })
+      .then(detail => { if (!cancelled) setLive(detail) })
+      .catch(err   => { if (!cancelled) setLiveError(err.message ?? 'Failed to load live data') })
+      .finally(()  => { if (!cancelled) setLiveLoading(false) })
+    return () => { cancelled = true }
+  }, [initialProject?.monday_item_id])
+
+  // Live wins; Supabase row is the fallback for any field the live fetch
+  // doesn't include (Supabase uuid id, etc.).
+  const project: ProjectForExpand = useMemo(
+    () => ({ ...initialProject, ...(live ?? {}) }),
+    [initialProject, live],
+  )
 
   const tasks = (project.tasks ?? []).filter(t => t?.monday_state === 'active' || !t?.monday_state)
   const total = tasks.length
@@ -133,6 +165,17 @@ export function ProjectExpand({
           <div className="flex items-center gap-2 mt-3 flex-wrap">
             {project.contact_name && <Chip label={project.contact_name} />}
             {project.fast_track && <Chip label={project.fast_track} highlight={project.fast_track.toLowerCase().includes('fast')} />}
+            {liveLoading && (
+              <span className="text-[11px] font-semibold text-gray-400 inline-flex items-center gap-1.5">
+                <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                Loading from Monday…
+              </span>
+            )}
+            {liveError && !liveLoading && (
+              <span className="text-[11px] font-semibold text-red-600" title={liveError}>
+                Live fetch failed — showing cached data
+              </span>
+            )}
           </div>
         </div>
         <div className="flex items-start gap-2 flex-shrink-0">
