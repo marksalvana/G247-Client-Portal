@@ -8,6 +8,10 @@ import { QuotesSkeleton } from '../quotes/quotes-skeleton'
 
 export const dynamic = 'force-dynamic'
 
+// Auth + profile resolves synchronously so the redirect short-circuits and
+// the header renders immediately. The projects query + Monday quotes fetch
+// both run inside <ApprovalsContent /> wrapped in Suspense — the user sees
+// the skeleton instead of a blank screen during the cold-start wait.
 export default async function ApprovalsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -21,33 +25,6 @@ export default async function ApprovalsPage() {
   if (!profile) redirect('/login')
 
   const isStaff = profile.role === 'pm' || profile.role === 'superadmin'
-
-  // `*` so the page works even if migration 011 hasn't been applied yet.
-  let projectsQuery = supabase
-    .from('projects')
-    .select(`*, companies(name), tasks(*)`)
-    .eq('monday_state', 'active')
-    .order('next_c_review_date', { ascending: true, nullsFirst: false })
-
-  if (profile.role === 'pm') {
-    projectsQuery = projectsQuery.eq('pm_id', user.id)
-  } else if (!isStaff && profile.company_id) {
-    // Clients see only projects whose Monday "C. Email" matches their portal
-    // email (case-insensitive). company_id scoping stays for defence-in-depth.
-    const email = (profile.email ?? user.email ?? '').trim()
-    projectsQuery = projectsQuery.eq('company_id', profile.company_id)
-    if (email) projectsQuery = projectsQuery.ilike('client_email', email)
-  }
-
-  const { data: projects } = await projectsQuery
-
-  const pendingProjects = (projects ?? [])
-    .filter(projectAwaitingApproval)
-    .map(p => ({
-      ...p,
-      tasks: (p.tasks ?? []).filter((t: any) => t.monday_state === 'active'),
-    }))
-
   const filterEmail = isStaff ? null : (profile.email ?? user.email ?? '')
 
   // Flex column so the header stays put and the inner master/detail row gets
@@ -67,34 +44,76 @@ export default async function ApprovalsPage() {
 
       <div className="flex-1 min-h-0">
         <Suspense fallback={<div className="p-4 md:p-9"><QuotesSkeleton /></div>}>
-          <ApprovalsContent profile={profile} pendingProjects={pendingProjects} filterEmail={filterEmail} isStaff={isStaff} />
+          <ApprovalsContent
+            profile={profile}
+            userId={user.id}
+            userEmail={user.email ?? ''}
+            filterEmail={filterEmail}
+            isStaff={isStaff}
+          />
         </Suspense>
       </div>
     </div>
   )
 }
 
-async function ApprovalsContent({ profile, pendingProjects, filterEmail, isStaff }: {
+async function ApprovalsContent({ profile, userId, userEmail, filterEmail, isStaff }: {
   profile: any
-  pendingProjects: any[]
+  userId: string
+  userEmail: string
   filterEmail: string | null
   isStaff: boolean
 }) {
-  let pendingQuotes: any[] = []
-  let quotesError: string | null = null
-  try {
-    const all = await fetchQuotes(filterEmail)
-    pendingQuotes = all.filter(q => q.status === 'Initial Proposal' || q.status === 'Proposal sent')
-  } catch (e: any) {
-    quotesError = e?.message ?? 'Failed to load quotes from Monday'
+  const supabase = await createClient()
+
+  // `*` so the page works even if migration 011 hasn't been applied yet.
+  let projectsQuery = supabase
+    .from('projects')
+    .select(`*, companies(name), tasks(*)`)
+    .eq('monday_state', 'active')
+    .order('next_c_review_date', { ascending: true, nullsFirst: false })
+
+  if (profile.role === 'pm') {
+    projectsQuery = projectsQuery.eq('pm_id', userId)
+  } else if (!isStaff && profile.company_id) {
+    // Clients see only projects whose Monday "C. Email" matches their portal
+    // email (case-insensitive). company_id scoping stays for defence-in-depth.
+    const email = (profile.email ?? userEmail ?? '').trim()
+    projectsQuery = projectsQuery.eq('company_id', profile.company_id)
+    if (email) projectsQuery = projectsQuery.ilike('client_email', email)
   }
+
+  // Run the supabase projects query + the Monday quotes fetch in parallel so
+  // the slower one (whichever it is) defines our wait.
+  const [{ data: projects }, mondayQuotesResult] = await Promise.all([
+    projectsQuery,
+    safeFetchQuotes(filterEmail),
+  ])
+
+  const pendingProjects = (projects ?? [])
+    .filter(projectAwaitingApproval)
+    .map(p => ({
+      ...p,
+      tasks: (p.tasks ?? []).filter((t: any) => t.monday_state === 'active'),
+    }))
+
   return (
     <ApprovalsClient
       profile={profile}
       pendingProjects={pendingProjects}
-      pendingQuotes={pendingQuotes}
-      quotesError={quotesError}
+      pendingQuotes={mondayQuotesResult.quotes}
+      quotesError={mondayQuotesResult.error}
       isStaff={isStaff}
     />
   )
+}
+
+async function safeFetchQuotes(filterEmail: string | null) {
+  try {
+    const all = await fetchQuotes(filterEmail)
+    const quotes = all.filter(q => q.status === 'Initial Proposal' || q.status === 'Proposal sent')
+    return { quotes, error: null as string | null }
+  } catch (e: any) {
+    return { quotes: [] as any[], error: (e?.message ?? 'Failed to load quotes from Monday') as string | null }
+  }
 }
