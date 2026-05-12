@@ -6,7 +6,6 @@ import { StatCard, Card } from '@/components/ui/card'
 import { StatusBadge, PriorityTag } from '@/components/ui/badge'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { Btn } from '@/components/ui/form'
-import { NewRequestModal } from '../requests/new-request-modal'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { isCompleted, isAwaitingFeedback, projectFeedbackBucket } from '@/lib/monday/helpers'
 import { RetainerSummaryCompact, sumRetainerProjects } from './retainer-summary'
@@ -20,7 +19,6 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals,
   pendingQuotesCount: number       // pending Monday quotes for this client (drives "Quotes Pending")
   pendingApprovalsCount: number    // = pendingQuotesCount + pending project approvals (drives "Items to Approve")
 }) {
-  const [showRequest, setShowRequest] = useState(false)
   const pendingQuotes    = quotes.filter(q => q.status === 'Awaiting Approval')
   const pendingApprovals = approvals.filter(a => a.status === 'Pending')
   const activeProjects   = projects.filter(p => !isCompleted(p.status))
@@ -50,7 +48,13 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals,
             <h1 className="text-[20px] md:text-[26px] font-extrabold">Good morning, {profile.name.split(' ')[0]} 👋</h1>
             <p className="text-[13px] md:text-[14px] text-gray-400 mt-1">Here's your overview for {company?.name}.</p>
           </div>
-          <Btn size="lg" onClick={() => setShowRequest(true)}>+ New Request</Btn>
+          <Link
+            href="/requests"
+            className="inline-block px-5 py-3 rounded-lg text-white font-bold text-[14px] hover:opacity-90 transition-opacity no-underline"
+            style={{ background: '#D42020' }}
+          >
+            + New Request
+          </Link>
         </div>
       </div>
 
@@ -191,9 +195,6 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals,
         </div>
       </div>
 
-      {showRequest && company && (
-        <NewRequestModal company={company} profile={profile} onClose={() => setShowRequest(false)} />
-      )}
     </div>
   )
 }
