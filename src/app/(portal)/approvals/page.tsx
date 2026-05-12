@@ -46,9 +46,12 @@ export default async function ApprovalsPage() {
 
   const filterEmail = isStaff ? null : (profile.email ?? user.email ?? '')
 
+  // Flex column so the header stays put and the inner master/detail row gets
+  // its own constrained height — that's what lets the list AND the detail
+  // panel scroll independently inside ApprovalsClient.
   return (
-    <div className="p-4 md:p-9 overflow-y-auto h-full">
-      <div className="mb-6">
+    <div className="flex flex-col h-full overflow-hidden">
+      <div className="px-4 md:px-9 pt-4 md:pt-9 pb-4 flex-none">
         <div className="text-[11px] font-bold uppercase tracking-[1.2px] mb-1" style={{ color: '#D42020' }}>
           {isStaff ? 'Across all clients' : 'Awaiting your sign-off'}
         </div>
@@ -58,9 +61,11 @@ export default async function ApprovalsPage() {
         </p>
       </div>
 
-      <Suspense fallback={<QuotesSkeleton />}>
-        <ApprovalsContent profile={profile} pendingProjects={pendingProjects} filterEmail={filterEmail} isStaff={isStaff} />
-      </Suspense>
+      <div className="flex-1 min-h-0">
+        <Suspense fallback={<div className="p-4 md:p-9"><QuotesSkeleton /></div>}>
+          <ApprovalsContent profile={profile} pendingProjects={pendingProjects} filterEmail={filterEmail} isStaff={isStaff} />
+        </Suspense>
+      </div>
     </div>
   )
 }

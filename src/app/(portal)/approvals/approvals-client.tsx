@@ -34,10 +34,11 @@ export function ApprovalsClient({
   const showProjects = tab !== 'quotes'   && pendingProjects.length > 0
 
   // Detail-panel layout: quotes/projects list on the left, ProjectExpand on
-  // the right when a project is opened. Mobile: right panel takes over.
+  // the right when a project is opened. h-full + overflow-hidden on the row
+  // contains each column so list + detail scroll independently.
   return (
-    <div className="flex flex-col md:flex-row gap-4 md:gap-6">
-      <div className={`${openProjectId ? 'hidden md:block md:w-[460px] md:flex-none' : 'w-full flex-1 min-h-0'} transition-all`}>
+    <div className="flex flex-col md:flex-row h-full overflow-hidden">
+      <div className={`${openProjectId ? 'hidden md:block md:w-[460px] md:flex-none md:border-r border-[#e8e6e3]' : 'w-full flex-1 min-h-0'} overflow-y-auto overscroll-contain px-4 md:px-9 pb-6 transition-all`}>
         {quotesError && (
           <div className="mb-5 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-[13px] text-red-700">
             Couldn't load quotes: {quotesError}
@@ -105,7 +106,7 @@ export function ApprovalsClient({
       </div>
 
       {openProject && (
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 md:px-9 pb-6 md:pt-1">
           <ProjectExpand project={openProject} showApprovalActions onClose={() => setOpenProjectId(null)} />
         </div>
       )}
