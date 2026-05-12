@@ -32,7 +32,11 @@ export default async function ApprovalsPage() {
   if (profile.role === 'pm') {
     projectsQuery = projectsQuery.eq('pm_id', user.id)
   } else if (!isStaff && profile.company_id) {
+    // Clients see only projects whose Monday "C. Email" matches their portal
+    // email (case-insensitive). company_id scoping stays for defence-in-depth.
+    const email = (profile.email ?? user.email ?? '').trim()
     projectsQuery = projectsQuery.eq('company_id', profile.company_id)
+    if (email) projectsQuery = projectsQuery.ilike('client_email', email)
   }
 
   const { data: projects } = await projectsQuery

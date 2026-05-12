@@ -60,14 +60,18 @@ export default async function DashboardPage() {
     return <div className="p-10 text-gray-400">No company assigned. Contact your administrator.</div>
   }
 
-  const filterEmail = profile.email ?? user.email ?? ''
+  const filterEmail = (profile.email ?? user.email ?? '').trim()
+  // Clients only see projects whose Monday "C. Email" matches their portal
+  // email — same gate that's enforced on /projects and /approvals.
+  let clientProjectsQuery = supabase.from('projects')
+    .select(`*, tasks(*)`)
+    .eq('company_id', profile.company_id)
+    .eq('monday_state', 'active')
+    .order('created_at', { ascending: false })
+  if (filterEmail) clientProjectsQuery = clientProjectsQuery.ilike('client_email', filterEmail)
+
   const [{ data: projects }, { data: quotes }, { data: approvals }, { data: company }, mondayQuotes] = await Promise.all([
-    // `tasks(*)` so we work even before migration 011 is applied in Supabase.
-    supabase.from('projects')
-      .select(`*, tasks(*)`)
-      .eq('company_id', profile.company_id)
-      .eq('monday_state', 'active')
-      .order('created_at', { ascending: false }),
+    clientProjectsQuery,
     supabase.from('quotes').select('*').eq('company_id', profile.company_id).order('issued_date', { ascending: false }),
     supabase.from('approvals').select('*').eq('company_id', profile.company_id).order('created_at', { ascending: false }),
     supabase.from('companies').select('*, sites(*)').eq('id', profile.company_id).single(),

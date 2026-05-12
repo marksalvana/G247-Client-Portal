@@ -66,6 +66,7 @@ function buildProjectRow(item: any, columns: any[], subColumns: any[], companyId
     q_files:                 normalized.q_files,
     contact_name:            normalized.contact_name,
     progress:                normalized.progress,
+    client_email:            normalized.client_email,
     sla_met:                 normalized.sla_met,
     client_v0_review_start:  normalized.client_v0_review_start,
     client_v0_review_end:    normalized.client_v0_review_end,

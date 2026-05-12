@@ -29,7 +29,11 @@ export default async function ProjectsPage() {
     query = query.eq('pm_id', user.id)
   } else if (profile.role === 'client_admin' || profile.role === 'client_user') {
     if (!profile.company_id) return <div className="p-10 text-gray-400">No company assigned.</div>
+    // Clients see only projects whose Monday "C. Email" matches their portal
+    // email (case-insensitive). company_id scoping stays for defence-in-depth.
+    const email = (profile.email ?? user.email ?? '').trim()
     query = query.eq('company_id', profile.company_id)
+    if (email) query = query.ilike('client_email', email)
   }
 
   const { data: projects } = await query

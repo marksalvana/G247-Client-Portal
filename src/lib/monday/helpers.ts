@@ -205,6 +205,7 @@ export type NormalizedProject = {
   contact_name: string | null
   progress: number
   company_id: string | undefined
+  client_email: string | null
   // Extended detail fields surfaced on the project detail panel.
   sla_met: string | null
   client_v0_review_start: string | null
@@ -262,6 +263,10 @@ export function normalizeMondayItem(
     return text.split(',')[0]?.trim() ?? null
   })()
 
+  // Client email mirror — gates per-project visibility for client users.
+  // Sourced from the Monday "C. Email" mirror column on the v3i / LIVE boards.
+  const clientEmail = getTextByTitle(item, columns, 'C. Email')
+
   // Extended detail fields rendered on ProjectExpand.
   const slaMet              = getTextByTitle(item, columns, 'SLA Met?')
   const cv0Start            = parseDateOrNull(getTextByTitle(item, columns, 'C. Rev v0 Start'))
@@ -302,6 +307,7 @@ export function normalizeMondayItem(
     contact_name:            contactName,
     progress:                computeProgress(item, columns, stage ?? '', subColumns),
     company_id:              companyId,
+    client_email:            clientEmail,
     sla_met:                 slaMet,
     client_v0_review_start:  cv0Start,
     client_v0_review_end:    cv0End,
