@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { fetchQuotes } from '@/lib/monday/quotes'
@@ -5,6 +6,7 @@ import { projectAwaitingApproval } from '@/lib/monday/helpers'
 import { AdminDashboard } from './admin-dashboard'
 import { PMDashboard } from './pm-dashboard'
 import { ClientDashboard } from './client-dashboard'
+import { DashboardSkeleton } from './dashboard-skeleton'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +19,9 @@ async function safeFetchQuotes(filterEmail: string | null) {
   try { return await fetchQuotes(filterEmail) } catch { return [] }
 }
 
+// Auth + profile happens here so the redirect short-circuits cleanly. The
+// heavy data fetches happen inside <DashboardData /> wrapped in Suspense
+// so the user sees the skeleton instead of a blank page while we wait.
 export default async function DashboardPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -24,6 +29,20 @@ export default async function DashboardPage() {
 
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
   if (!profile) redirect('/login')
+
+  return (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <DashboardData profile={profile} userId={user.id} userEmail={user.email ?? ''} />
+    </Suspense>
+  )
+}
+
+async function DashboardData({ profile, userId, userEmail }: {
+  profile: any
+  userId: string
+  userEmail: string
+}) {
+  const supabase = await createClient()
 
   if (profile.role === 'superadmin') {
     const [{ data: companies }, { data: projects }, mondayQuotes, { data: requests }] = await Promise.all([
@@ -45,12 +64,12 @@ export default async function DashboardPage() {
     const [{ data: myProjects }, { data: approvals }, { data: requests }, { data: companyPms }] = await Promise.all([
       supabase.from('projects')
         .select('*, companies(name,logo), tasks(status)')
-        .eq('pm_id', user.id)
+        .eq('pm_id', userId)
         .eq('monday_state', 'active')
         .order('created_at', { ascending: false }),
       supabase.from('approvals').select('*, projects(company_id,name)').eq('status', 'Pending'),
       supabase.from('requests').select('*, companies(name)').order('created_at', { ascending: false }),
-      supabase.from('company_pms').select('company_id, companies(*)').eq('user_id', user.id),
+      supabase.from('company_pms').select('company_id, companies(*)').eq('user_id', userId),
     ])
     return <PMDashboard profile={profile} projects={myProjects ?? []} approvals={approvals ?? []} requests={requests ?? []} companyPms={companyPms ?? []} />
   }
@@ -60,7 +79,7 @@ export default async function DashboardPage() {
     return <div className="p-10 text-gray-400">No company assigned. Contact your administrator.</div>
   }
 
-  const filterEmail = (profile.email ?? user.email ?? '').trim()
+  const filterEmail = (profile.email ?? userEmail ?? '').trim()
   // Clients only see projects whose Monday "C. Email" matches their portal
   // email — same gate that's enforced on /projects and /approvals.
   let clientProjectsQuery = supabase.from('projects')
