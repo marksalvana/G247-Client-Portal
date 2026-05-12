@@ -70,12 +70,28 @@ export default async function DashboardPage() {
     .order('created_at', { ascending: false })
   if (filterEmail) clientProjectsQuery = clientProjectsQuery.ilike('client_email', filterEmail)
 
-  const [{ data: projects }, { data: quotes }, { data: approvals }, { data: company }, mondayQuotes] = await Promise.all([
+  // Company-wide retainer roll-up: every active project for this company
+  // regardless of who owns it. Drives the retainer report which iNova has
+  // confirmed should be visible to every user under the company.
+  const retainerProjectsQuery = supabase.from('projects')
+    .select('fc_end_month_b, fc_to_come_hrs, monday_state')
+    .eq('company_id', profile.company_id)
+    .eq('monday_state', 'active')
+
+  const [
+    { data: projects },
+    { data: quotes },
+    { data: approvals },
+    { data: company },
+    mondayQuotes,
+    { data: retainerProjects },
+  ] = await Promise.all([
     clientProjectsQuery,
     supabase.from('quotes').select('*').eq('company_id', profile.company_id).order('issued_date', { ascending: false }),
     supabase.from('approvals').select('*').eq('company_id', profile.company_id).order('created_at', { ascending: false }),
     supabase.from('companies').select('*, sites(*)').eq('id', profile.company_id).single(),
     safeFetchQuotes(filterEmail),
+    retainerProjectsQuery,
   ])
 
   // Pending counts mirror what /quotes and /approvals show for this client.
@@ -87,6 +103,7 @@ export default async function DashboardPage() {
     profile={profile}
     company={company}
     projects={projects ?? []}
+    retainerProjects={retainerProjects ?? []}
     quotes={quotes ?? []}
     approvals={approvals ?? []}
     pendingQuotesCount={pendingQuotesCount}

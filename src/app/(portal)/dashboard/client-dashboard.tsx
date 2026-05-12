@@ -10,10 +10,11 @@ import { formatDate, formatCurrency } from '@/lib/utils'
 import { isCompleted, isAwaitingFeedback, projectFeedbackBucket } from '@/lib/monday/helpers'
 import { RetainerSummaryCompact, sumRetainerProjects } from './retainer-summary'
 
-export function ClientDashboard({ profile, company, projects, quotes, approvals, pendingQuotesCount, pendingApprovalsCount }: {
+export function ClientDashboard({ profile, company, projects, retainerProjects, quotes, approvals, pendingQuotesCount, pendingApprovalsCount }: {
   profile: any
   company: any
-  projects: any[]
+  projects: any[]              // email-filtered: drives the active-projects + todos sections
+  retainerProjects: any[]      // company-wide: drives the retainer roll-up so everyone in a company sees the same report
   quotes: any[]
   approvals: any[]
   pendingQuotesCount: number       // pending Monday quotes for this client (drives "Quotes Pending")
@@ -65,7 +66,9 @@ export function ClientDashboard({ profile, company, projects, quotes, approvals,
               companyName:            company.name,
               retainerHoursAnnual:    company.retainer_hours_annual,
               retainerHoursMtdTarget: company.retainer_hours_mtd_target ?? null,
-              ...sumRetainerProjects(projects),
+              // Roll up the entire company so the report is identical for
+              // every user under it — not just the projects this user owns.
+              ...sumRetainerProjects(retainerProjects),
             }}
           />
         </div>
