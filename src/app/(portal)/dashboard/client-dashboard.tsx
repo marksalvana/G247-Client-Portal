@@ -65,9 +65,10 @@ export function ClientDashboard({ profile, company, projects, retainerProjects, 
             input={{
               companyName:            company.name,
               retainerHoursAnnual:    company.retainer_hours_annual,
-              retainerHoursMtdTarget: company.retainer_hours_mtd_target ?? null,
-              // Roll up the entire company so the report is identical for
-              // every user under it — not just the projects this user owns.
+              // retainerHoursMtdTarget is now sourced from
+              // sumRetainerProjects (sum of Monday "Run-rate forecast F"
+              // across the company's active projects) — overrides the
+              // legacy manual company field if both exist.
               ...sumRetainerProjects(retainerProjects),
             }}
           />

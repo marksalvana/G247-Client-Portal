@@ -56,7 +56,8 @@ export function AdminDashboard({ companies, projects, requests, pendingQuotesCou
                 input={{
                   companyName:            c.name,
                   retainerHoursAnnual:    c.retainer_hours_annual,
-                  retainerHoursMtdTarget: c.retainer_hours_mtd_target ?? null,
+                  // retainerHoursMtdTarget now comes from sumRetainerProjects
+                  // (sum of Monday "Run-rate forecast F").
                   ...sumRetainerProjects(projectsByCompany[c.id] ?? []),
                 }}
               />

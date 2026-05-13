@@ -198,6 +198,7 @@ export type NormalizedProject = {
   fc_end_month_b: number | null
   act_mtd_hrs: number | null
   fc_to_come_hrs: number | null
+  run_rate_forecast: number | null
   c_approval_status: string | null
   c_approval_files: MondayFile[]
   client_submission_files: MondayFile[]
@@ -245,8 +246,9 @@ export function normalizeMondayItem(
   const fcB = parseNumber(getTextByTitle(item, columns, 'F/C to end of month NUi'))
 
   // Retainer-dashboard inputs.
-  const actMtdHrs   = parseNumber(getTextByTitle(item, columns, 'ACT MTD NUi'))
-  const fcToComeHrs = parseNumber(getTextByTitle(item, columns, 'F/C to come NUi'))
+  const actMtdHrs        = parseNumber(getTextByTitle(item, columns, 'ACT MTD NUi'))
+  const fcToComeHrs      = parseNumber(getTextByTitle(item, columns, 'F/C to come NUi'))
+  const runRateForecast  = parseNumber(getTextByTitle(item, columns, 'Run-rate forecast F'))
 
   const cApprovalStatus = getTextByTitle(item, columns, 'C. Approval Status')
   const cApprovalFiles  = parseFiles(getCellByTitle(item, columns, 'C. Approval files'))
@@ -300,6 +302,7 @@ export function normalizeMondayItem(
     fc_end_month_b:          fcB,
     act_mtd_hrs:             actMtdHrs,
     fc_to_come_hrs:          fcToComeHrs,
+    run_rate_forecast:       runRateForecast,
     c_approval_status:       cApprovalStatus,
     c_approval_files:        cApprovalFiles,
     client_submission_files: clientFiles,

@@ -36,25 +36,40 @@ function toNumber(v: unknown): number | null {
   return null
 }
 
-// Aggregates per-project hours into the two sums the widget needs. Matches
+// Aggregates per-project hours into the three sums the widget needs. Matches
 // what the Monday "iNova Retainer Dashboard" widget computes:
 //
-// Actual MTD = SUM(projects.act_mtd_hrs)     ← Monday "ACT MTD NUi"             (numeric_mm31y49s)
-// F/C booked = SUM(projects.fc_end_month_b)  ← Monday "F/C to end of month NUi" (numeric_mm31vrem)
+// Actual MTD             = SUM(projects.act_mtd_hrs)       ← "ACT MTD NUi"             (numeric_mm31y49s)
+// F/C booked             = SUM(projects.fc_end_month_b)    ← "F/C to end of month NUi" (numeric_mm31vrem)
+// Est. Retainer by Month = SUM(projects.run_rate_forecast) ← "Run-rate forecast F"     (formula_mm1znk9a)
 //
-// The RetainerInput field is still named `fcToComeHrs` for historical reasons
-// — only the underlying column changed.
-export function sumRetainerProjects(projects: { act_mtd_hrs?: number | string | null; fc_end_month_b?: number | string | null; monday_state?: string | null }[]) {
-  let actualMtdHrs = 0
-  let fcToComeHrs  = 0
+// The historical RetainerInput field names are kept — only the underlying
+// columns changed. `retainerHoursMtdTarget` is now driven by the run-rate
+// roll-up rather than the manually-set company field.
+export function sumRetainerProjects(projects: {
+  act_mtd_hrs?: number | string | null
+  fc_end_month_b?: number | string | null
+  run_rate_forecast?: number | string | null
+  monday_state?: string | null
+}[]) {
+  let actualMtdHrs  = 0
+  let fcToComeHrs   = 0
+  let runRateHrs    = 0
+  let runRateSeen   = false
   for (const p of projects ?? []) {
     if (p?.monday_state && p.monday_state !== 'active') continue
     const a = toNumber(p?.act_mtd_hrs)
     const b = toNumber(p?.fc_end_month_b)
+    const r = toNumber(p?.run_rate_forecast)
     if (a !== null) actualMtdHrs += a
     if (b !== null) fcToComeHrs  += b
+    if (r !== null) { runRateHrs += r; runRateSeen = true }
   }
-  return { actualMtdHrs, fcToComeHrs }
+  return {
+    actualMtdHrs,
+    fcToComeHrs,
+    retainerHoursMtdTarget: runRateSeen ? runRateHrs : null,
+  }
 }
 
 // ── Full variant — the screenshot's 3-column tile grid. ─────────────────────

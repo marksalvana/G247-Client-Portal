@@ -60,6 +60,7 @@ function buildProjectRow(item: any, columns: any[], subColumns: any[], companyId
     fc_end_month_b:          normalized.fc_end_month_b,
     act_mtd_hrs:             normalized.act_mtd_hrs,
     fc_to_come_hrs:          normalized.fc_to_come_hrs,
+    run_rate_forecast:       normalized.run_rate_forecast,
     c_approval_status:       normalized.c_approval_status,
     c_approval_files:        normalized.c_approval_files,
     client_submission_files: normalized.client_submission_files,
