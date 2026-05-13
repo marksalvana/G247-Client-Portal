@@ -47,7 +47,7 @@ async function DashboardData({ profile, userId, userEmail }: {
   if (profile.role === 'superadmin') {
     const [{ data: companies }, { data: projects }, mondayQuotes, { data: requests }] = await Promise.all([
       supabase.from('companies').select('*').order('created_at'),
-      supabase.from('projects').select('id, company_id, name, status, monday_state, act_mtd_hrs, fc_to_come_hrs').eq('monday_state', 'active'),
+      supabase.from('projects').select('id, company_id, name, status, monday_state, act_mtd_hrs, fc_end_month_b').eq('monday_state', 'active'),
       safeFetchQuotes(null),
       supabase.from('requests').select('*, profiles:user_id(name), companies(name)').order('created_at', { ascending: false }),
     ])
@@ -93,7 +93,7 @@ async function DashboardData({ profile, userId, userEmail }: {
   // regardless of who owns it. Drives the retainer report which iNova has
   // confirmed should be visible to every user under the company.
   const retainerProjectsQuery = supabase.from('projects')
-    .select('act_mtd_hrs, fc_to_come_hrs, monday_state')
+    .select('act_mtd_hrs, fc_end_month_b, monday_state')
     .eq('company_id', profile.company_id)
     .eq('monday_state', 'active')
 

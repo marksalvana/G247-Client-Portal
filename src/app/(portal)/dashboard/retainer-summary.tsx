@@ -39,19 +39,18 @@ function toNumber(v: unknown): number | null {
 // Aggregates per-project hours into the two sums the widget needs. Matches
 // what the Monday "iNova Retainer Dashboard" widget computes:
 //
-// Actual MTD = SUM(projects.act_mtd_hrs)     ← Monday "ACT MTD NUi"      (numeric_mm31y49s)
-// F/C booked = SUM(projects.fc_to_come_hrs)  ← Monday "F/C to come NUi"  (numeric_mm31tczn)
+// Actual MTD = SUM(projects.act_mtd_hrs)     ← Monday "ACT MTD NUi"             (numeric_mm31y49s)
+// F/C booked = SUM(projects.fc_end_month_b)  ← Monday "F/C to end of month NUi" (numeric_mm31vrem)
 //
-// "F/C to end of month" on Monday = ACT MTD + F/C to come, so we don't sum
-// it here — using it for Actual MTD would inflate the figure by the F/C
-// hours that are still only forecast.
-export function sumRetainerProjects(projects: { act_mtd_hrs?: number | string | null; fc_to_come_hrs?: number | string | null; monday_state?: string | null }[]) {
+// The RetainerInput field is still named `fcToComeHrs` for historical reasons
+// — only the underlying column changed.
+export function sumRetainerProjects(projects: { act_mtd_hrs?: number | string | null; fc_end_month_b?: number | string | null; monday_state?: string | null }[]) {
   let actualMtdHrs = 0
   let fcToComeHrs  = 0
   for (const p of projects ?? []) {
     if (p?.monday_state && p.monday_state !== 'active') continue
     const a = toNumber(p?.act_mtd_hrs)
-    const b = toNumber(p?.fc_to_come_hrs)
+    const b = toNumber(p?.fc_end_month_b)
     if (a !== null) actualMtdHrs += a
     if (b !== null) fcToComeHrs  += b
   }
