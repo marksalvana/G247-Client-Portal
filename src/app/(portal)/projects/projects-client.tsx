@@ -159,8 +159,11 @@ function ProjectCard({ project, selected, onClick }: { project: any; selected: b
   const total = tasks.length
   const done  = tasks.filter((t: any) => isCompleted(t.status ?? '')).length
 
-  const fcA = formatNumber(project.fc_end_month_a)
-  const fcB = formatNumber(project.fc_end_month_b)
+  // F/C to end of month A = sum-of-cycles forecast (Monday "F/C to end of month Ni").
+  // ACT MTD = actual hours used this month (Monday "ACT MTD NUi") — matches the
+  // Monday iNova Retainer Dashboard's "Actual MTD" widget for this project.
+  const fcA      = formatNumber(project.fc_end_month_a)
+  const actMtd   = formatNumber(project.act_mtd_hrs)
 
   return (
     <Card
@@ -184,7 +187,7 @@ function ProjectCard({ project, selected, onClick }: { project: any; selected: b
       <div className="grid grid-cols-3 gap-3 text-[13px]">
         <CardField label="F/C to end of month A" value={fcA} />
         <CardField label="P. Kick-Off" value={project.p_kick_off ? formatDate(project.p_kick_off, { day: 'numeric', month: 'short', year: 'numeric' }) : null} />
-        <CardField label="ACT MTD" value={fcB} />
+        <CardField label="ACT MTD" value={actMtd} />
       </div>
 
       <div className="mt-4 pt-3 border-t border-[#e8e6e3] flex items-center justify-between text-xs text-gray-400">
