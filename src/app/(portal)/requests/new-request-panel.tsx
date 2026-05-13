@@ -13,6 +13,13 @@ import {
 const FILLOUT_FORM_ID = '3vpN3uiyE9us'
 const WEBSITE_CHANGE_ID = 'website_change'
 
+// Only request types in this set are clickable. Everything else is rendered
+// muted with a "Coming soon" pill until iNova hands us the Fillout form for
+// that service. Add the id here to re-enable a button.
+const ENABLED_IDS = new Set<string>([
+  'cat_ads',
+])
+
 function days(n: number) {
   return `${n} w.d.`
 }
@@ -107,7 +114,7 @@ function Landing({
 }) {
   return (
     <div>
-      <div className="flex flex-col items-center text-center mb-6">
+      {/* <div className="flex flex-col items-center text-center mb-6">
         <div className="w-12 h-12 rounded-full flex items-center justify-center mb-3.5"
           style={{ background: 'rgba(212,32,32,0.1)' }}>
           <span className="text-[20px]" style={{ color: '#D42020' }}>✓</span>
@@ -116,7 +123,7 @@ function Landing({
           What would you like to do today?
         </h2>
         <p className="text-[13.5px] text-gray-500 mt-1.5">Pick a request type to see the turnaround and start the brief.</p>
-      </div>
+      </div> */}
 
       <Section title="Inside Retainer">
         <ButtonGrid items={roots.inside} onPick={onPick} />
@@ -153,13 +160,37 @@ function ButtonGrid({ items, onPick }: { items: typeof REQUEST_TYPE_CATALOG; onP
           label={t.label}
           onClick={() => onPick(t.id)}
           chevron={t.hasChildren}
+          disabled={!ENABLED_IDS.has(t.id)}
         />
       ))}
     </div>
   )
 }
 
-function PillButton({ label, onClick, chevron }: { label: string; onClick: () => void; chevron?: boolean }) {
+function PillButton({ label, onClick, chevron, disabled }: {
+  label: string
+  onClick: () => void
+  chevron?: boolean
+  disabled?: boolean
+}) {
+  if (disabled) {
+    return (
+      <div
+        aria-disabled
+        title="Coming soon — Fillout form not yet configured for this service"
+        className="w-full font-bold text-[14px] px-5 py-3.5 rounded-full leading-tight flex items-center justify-center gap-2 cursor-not-allowed select-none"
+        style={{ background: '#e8e6e3', color: '#9ca3af' }}
+      >
+        <span>{label}</span>
+        <span
+          className="text-[10px] font-bold uppercase tracking-[0.8px] px-2 py-0.5 rounded-full"
+          style={{ background: 'rgba(0,0,0,0.06)', color: '#6b7280' }}
+        >
+          Coming soon
+        </span>
+      </div>
+    )
+  }
   return (
     <button
       onClick={onClick}
@@ -262,9 +293,9 @@ function BriefPanel({
           <div className="text-[13.5px] font-bold" style={fastTrack ? { color: '#D42020' } : undefined}>
             ⚡ Fast Track this request
           </div>
-          <div className="text-[12px] text-gray-500 leading-snug mt-0.5">
+          {/* <div className="text-[12px] text-gray-500 leading-snug mt-0.5">
             Requires pre-approval from Christine. Target mix is &gt; 80% Standard / &lt; 20% Fast Track.
-          </div>
+          </div> */}
         </div>
       </label>
 
