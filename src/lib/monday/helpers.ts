@@ -186,6 +186,7 @@ export type NormalizedProject = {
   fast_track: string | null
   business_unit: string | null
   brand: string | null
+  project_template: string | null
   category: string
   p_kick_off: string | null
   next_c_review_date: string | null
@@ -226,10 +227,11 @@ export function normalizeMondayItem(
   companyId?: string,
   subColumns?: any[],
 ): NormalizedProject {
-  const stage         = getTextByTitle(item, columns, 'Stage')
-  const fastTrack     = getTextByTitle(item, columns, 'Priority / Urgency')
-  const businessUnit  = getTextByTitle(item, columns, 'Business Unit')
-  const brand         = getTextByTitle(item, columns, 'Brands')
+  const stage           = getTextByTitle(item, columns, 'Stage')
+  const fastTrack       = getTextByTitle(item, columns, 'Priority / Urgency')
+  const businessUnit    = getTextByTitle(item, columns, 'Business Unit')
+  const brand           = getTextByTitle(item, columns, 'Brands')
+  const projectTemplate = getTextByTitle(item, columns, 'Project Template')
 
   const kickOff       = parseDateOrNull(getTextByTitle(item, columns, 'P. Kick-Off'))
   const nextReview    = parseDateOrNull(getTextByTitle(item, columns, 'Next C. Review Date'))
@@ -290,6 +292,7 @@ export function normalizeMondayItem(
     fast_track:              fastTrack,
     business_unit:           businessUnit,
     brand,
+    project_template:        projectTemplate,
     category:                item.group?.title ?? '',
     p_kick_off:              kickOff,
     next_c_review_date:      nextReview,

@@ -48,6 +48,7 @@ function buildProjectRow(item: any, columns: any[], subColumns: any[], companyId
     fast_track:              normalized.fast_track,
     business_unit:           normalized.business_unit,
     brand:                   normalized.brand,
+    project_template:        normalized.project_template,
     category:                normalized.category,
     p_kick_off:              normalized.p_kick_off,
     next_c_review_date:      normalized.next_c_review_date,
