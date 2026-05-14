@@ -302,28 +302,26 @@ function BriefPanel({
 
       <TurnaroundPanel typeLabel={typeLabel} fastTrack={fastTrack} timing={timing} />
 
-      {/* Side-by-side on desktop: AI brief assistant on the left, Fillout
-          iframe on the right. Stacks on mobile (<1024px). The Fillout
-          iframe is cross-origin so we can't read field values from it —
-          the assistant operates on a separate textarea the user drafts in
-          and pastes from. */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-3.5">
-        <BriefAssistant
-          typeId={typeId}
-          typeLabel={typeLabel}
-          fastTrack={fastTrack}
+      {/* Form is full-width + prominent. The Fillout iframe is cross-origin
+          so we can't read its contents; the AI assistant lives below as a
+          collapsed accordion the user opens when they reach the form's
+          summary step and paste the summary text in to validate. */}
+      <div className="rounded-xl border-[1.5px] border-[#e8e6e3] overflow-hidden bg-white">
+        <iframe
+          key={`${typeId}-${fastTrack}`}
+          src={filloutSrc}
+          title="Brief form"
+          style={{ width: '100%', height: 720, border: 'none', display: 'block' }}
+          loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
         />
-        <div className="rounded-xl border-[1.5px] border-[#e8e6e3] overflow-hidden bg-white">
-          <iframe
-            key={`${typeId}-${fastTrack}`}
-            src={filloutSrc}
-            title="Brief form"
-            style={{ width: '100%', height: 620, border: 'none', display: 'block' }}
-            loading="lazy"
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
-        </div>
       </div>
+
+      <BriefAssistant
+        typeId={typeId}
+        typeLabel={typeLabel}
+        fastTrack={fastTrack}
+      />
 
       <div className="flex items-center justify-end">
         <a
