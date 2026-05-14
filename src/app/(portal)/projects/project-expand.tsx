@@ -100,10 +100,13 @@ export function ProjectExpand({
     return () => { cancelled = true }
   }, [initialProject?.monday_item_id])
 
-  // Live wins; Supabase row is the fallback for any field the live fetch
-  // doesn't include (Supabase uuid id, etc.).
+  // Live wins for display fields; Supabase row supplies the uuid `id` (and
+  // anything the live fetch doesn't return). We force-keep initialProject.id
+  // because the live normaliser returns `id: <monday item id>` and we don't
+  // want it to clobber the Supabase UUID — the approval API looks projects
+  // up by uuid.
   const project: ProjectForExpand = useMemo(
-    () => ({ ...initialProject, ...(live ?? {}) }),
+    () => ({ ...initialProject, ...(live ?? {}), id: initialProject.id }),
     [initialProject, live],
   )
 
@@ -130,23 +133,33 @@ export function ProjectExpand({
   }, [project.tasks])
 
   const [pending, setPending] = useState(false)
-  const [showRejectInput, setShowRejectInput] = useState(false)
-  const [rejectComment, setRejectComment] = useState('')
+  const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [localApproval, setLocalApproval] = useState<string | null | undefined>(project.c_approval_status)
 
-  const submitApproval = async (action: 'approve' | 'reject', comment?: string) => {
+  const submitApproval = async (action: 'approve' | 'reject') => {
+    if (action === 'reject' && !comment.trim()) {
+      setError('Please add a note explaining the rejection.')
+      return
+    }
     setPending(true); setError(null)
     try {
       const res = await fetch(`/api/monday/approval/${project.id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, comment }),
+        body: JSON.stringify({
+          action,
+          comment,
+          // Monday id of the subitem we're approving — the "Current Stage"
+          // shown in the panel. The API also falls back to first-active if
+          // this is missing, but passing it avoids ambiguity.
+          subitemId: currentTask?.id ?? null,
+        }),
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error ?? 'Approval action failed')
       setLocalApproval(action === 'approve' ? 'Approved' : 'Rejected')
-      setShowRejectInput(false); setRejectComment('')
+      setComment('')
       router.refresh()
     } catch (e: any) {
       setError(e.message ?? 'Approval action failed')
@@ -243,34 +256,33 @@ export function ProjectExpand({
         <ProgressBar value={pct} height={5} />
       </Card>
 
-      {/* Approval actions (Approvals page only) */}
+      {/* Approval actions (Approvals page only). One comment field drives
+          both buttons — the API writes it to the active subitem's
+          C. Approval Feedback and stamps the actor as C. Approver. */}
       {showApprovalActions && (
         <Card>
           {error && <div className="text-[12.5px] text-red-600 mb-3">{error}</div>}
-          {showRejectInput ? (
-            <div className="flex flex-col gap-2.5">
-              <textarea
-                value={rejectComment}
-                onChange={e => setRejectComment(e.target.value)}
-                placeholder="Reason for rejection (visible on Monday)…"
-                rows={3}
-                className="w-full px-3 py-2 border-[1.5px] border-[#e8e6e3] rounded-lg text-[13.5px] outline-none focus:border-[#D42020] resize-y"
-              />
-              <div className="flex justify-end gap-2.5">
-                <Btn variant="secondary" onClick={() => { setShowRejectInput(false); setRejectComment('') }} disabled={pending}>Cancel</Btn>
-                <Btn variant="danger" onClick={() => submitApproval('reject', rejectComment)} disabled={pending || !rejectComment.trim()}>
-                  {pending ? 'Submitting…' : 'Submit rejection'}
-                </Btn>
-              </div>
-            </div>
-          ) : (
+          <div className="flex flex-col gap-2.5">
+            <label className="text-[11px] font-bold text-gray-400 uppercase tracking-[0.8px]">
+              Comment <span className="text-gray-300">(optional for Approve, required for Reject)</span>
+            </label>
+            <textarea
+              value={comment}
+              onChange={e => setComment(e.target.value)}
+              placeholder="Notes for the G247 team — they'll appear on the project as C. Approval Feedback…"
+              rows={3}
+              className="w-full px-3 py-2 border-[1.5px] border-[#e8e6e3] rounded-lg text-[13.5px] outline-none focus:border-[#D42020] resize-y"
+              disabled={pending}
+            />
             <div className="flex justify-end gap-2.5">
-              <Btn variant="secondary" onClick={() => setShowRejectInput(true)} disabled={pending}>Reject</Btn>
+              <Btn variant="secondary" onClick={() => submitApproval('reject')} disabled={pending}>
+                {pending ? '…' : 'Reject'}
+              </Btn>
               <Btn onClick={() => submitApproval('approve')} disabled={pending}>
-                {pending ? 'Approving…' : 'Approve'}
+                {pending ? 'Submitting…' : 'Approve'}
               </Btn>
             </div>
-          )}
+          </div>
         </Card>
       )}
     </div>

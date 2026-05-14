@@ -276,3 +276,42 @@ export async function updateItemStatusByIndex(boardId: string, itemId: string, c
   `, { boardId, itemId, columnId, value: JSON.stringify({ index }) })
   return data?.change_column_value
 }
+
+// Update several columns on one item in a single mutation. Used by the
+// approval flow so the subitem's status, feedback, approver, and date all
+// land in one Monday round-trip. `columnValues` keys are column IDs;
+// values are whatever Monday's API expects for that column type:
+//   status — { label: "Approved" }
+//   text   — "Some text"
+//   date   — { date: "YYYY-MM-DD" }
+export async function updateMultipleColumnValues(boardId: string, itemId: string, columnValues: Record<string, unknown>) {
+  const data = await mondayQuery(`
+    mutation ($boardId: ID!, $itemId: ID!, $columnValues: JSON!) {
+      change_multiple_column_values(board_id: $boardId, item_id: $itemId, column_values: $columnValues) {
+        id
+      }
+    }
+  `, { boardId, itemId, columnValues: JSON.stringify(columnValues) })
+  return data?.change_multiple_column_values
+}
+
+// Resolve the subitem-board id from a parent board's `subtasks` column.
+// Returns null if the board has no subitems configured.
+export async function getSubitemBoardId(parentBoardId: string): Promise<string | null> {
+  const data = await mondayQuery(`
+    query ($boardId: ID!) {
+      boards(ids: [$boardId]) {
+        columns { id type settings_str }
+      }
+    }
+  `, { boardId: parentBoardId })
+  const cols: any[] = data?.boards?.[0]?.columns ?? []
+  const subtasks = cols.find(c => c.type === 'subtasks')
+  if (!subtasks) return null
+  try {
+    const settings = JSON.parse(subtasks.settings_str ?? '{}')
+    return (settings.boardIds ?? settings.board_ids ?? [])[0] ?? null
+  } catch {
+    return null
+  }
+}
