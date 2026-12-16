@@ -28,8 +28,8 @@ export async function POST(req: Request) {
 
   if (!mondayId) return NextResponse.json({ error: 'No Monday item linked' }, { status: 400 })
 
-  const author = profile?.name ?? 'G247 Portal'
-  const body = `💬 ${author} (via G247 Portal):\n\n${text}`
+  const author = profile?.name ?? 'G247 Hub'
+  const body = `💬 ${author} (via G247 Hub):\n\n${text}`
 
   try {
     const result = await createItemUpdate(mondayId, body)

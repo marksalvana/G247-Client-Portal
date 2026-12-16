@@ -32,7 +32,7 @@ export default async function LoginPage({ searchParams }: {
           <Image src="/g247-logo.png" alt="Group 24/7" fill className="object-contain brightness-0 invert" />
         </Link>
         <div className="text-[13px] font-semibold uppercase tracking-[1.5px]" style={{ color: 'rgba(255,255,255,0.4)' }}>
-          {copy.label}
+          G247 Hub · {copy.label}
         </div>
       </div>
 

@@ -28,7 +28,7 @@ export default function LandingPage() {
         <div className="relative h-10 w-44 mx-auto mb-5">
           <Image src="/g247-logo.png" alt="Group 24/7" fill className="object-contain brightness-0 invert" priority />
         </div>
-        <h1 className="text-[26px] md:text-[32px] font-extrabold text-white">Welcome</h1>
+        <h1 className="text-[26px] md:text-[32px] font-extrabold text-white">Welcome to G247 Hub</h1>
         <p className="text-[14px] mt-1.5" style={{ color: 'rgba(255,255,255,0.45)' }}>
           Choose the portal you want to sign in to.
         </p>

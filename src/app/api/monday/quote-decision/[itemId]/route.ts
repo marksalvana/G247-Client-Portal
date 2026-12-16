@@ -52,11 +52,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ itemId:
   try {
     await updateItemStatusByIndex(QUOTES_BOARD_ID, itemId, resolved.columnId, resolved.index)
 
-    const author = profile.name ?? user.email ?? 'G247 Portal'
+    const author = profile.name ?? user.email ?? 'G247 Hub'
     const verb   = action === 'approve' ? 'approved' : 'rejected'
     const noteBody = comment.trim().length > 0
-      ? `🟢 ${author} ${verb} this quote via the G247 Portal:\n\n${comment.trim()}`
-      : `🟢 ${author} ${verb} this quote via the G247 Portal.`
+      ? `🟢 ${author} ${verb} this quote via the G247 Hub:\n\n${comment.trim()}`
+      : `🟢 ${author} ${verb} this quote via the G247 Hub.`
     await createItemUpdate(itemId, noteBody)
 
     // Bust the quotes cache so the actor sees their decision immediately on
