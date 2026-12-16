@@ -29,15 +29,21 @@ export async function POST(request: Request) {
   const { data, error } = await admin.auth.admin.createUser({
     email,
     password,
-    user_metadata: { name, role: role ?? 'client_user' },
+    user_metadata: { name },
+    // Role goes in app_metadata: only the service role can set it, and the
+    // handle_new_user trigger (migration 017) reads it from there.
+    app_metadata: { role: role ?? 'client_user' },
     email_confirm: true,
   })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
 
-  if (company_id) {
-    await admin.from('profiles').update({ company_id }).eq('id', data.user.id)
-  }
+  // Set role (and company) on the profile directly with the service role, so
+  // the chosen role sticks whether or not migration 017 has been applied yet.
+  const { error: profileError } = await admin.from('profiles')
+    .update({ role: role ?? 'client_user', ...(company_id ? { company_id } : {}) })
+    .eq('id', data.user.id)
+  if (profileError) return NextResponse.json({ error: profileError.message }, { status: 400 })
 
   return NextResponse.json({ user: data.user })
 }
