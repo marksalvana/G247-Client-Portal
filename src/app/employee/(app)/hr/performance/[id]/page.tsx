@@ -11,7 +11,7 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
 
   // RLS: HR reads every review except their own (their own shared reviews
   // are on /employee/performance, like any employee's).

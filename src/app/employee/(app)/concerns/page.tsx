@@ -13,7 +13,7 @@ export default async function ConcernsPage({ searchParams }: { searchParams: Pro
   const { tab: rawTab } = await searchParams
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
   const hr = isHrProfile(profile)
   const tab = hr ? (rawTab && HR_TABS.includes(rawTab) ? rawTab : 'inbox') : 'my'

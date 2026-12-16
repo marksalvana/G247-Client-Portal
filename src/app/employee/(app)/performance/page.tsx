@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export default async function MyReviewsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
   const { data: profile } = await supabase.from('profiles').select('role, is_hr, employee_status').eq('id', user.id).single()
   if (isHrProfile(profile)) redirect('/employee/hr/performance?tab=my')
   const { data } = await supabase.from('performance_reviews').select('*').eq('employee_id', user.id).order('review_date', { ascending: false })

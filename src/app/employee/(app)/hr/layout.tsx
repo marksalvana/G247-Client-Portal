@@ -7,7 +7,7 @@ import { isHrProfile } from '@/lib/portal'
 export default async function HrLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
   const { data: profile } = await supabase.from('profiles').select('role, is_hr, employee_status').eq('id', user.id).single()
   if (!isHrProfile(profile)) redirect('/employee')
   return <>{children}</>

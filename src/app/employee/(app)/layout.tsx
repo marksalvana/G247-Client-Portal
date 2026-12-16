@@ -8,10 +8,10 @@ import { isHrProfile } from '@/lib/leave/server'
 export default async function EmployeeLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
 
   let { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
-  if (!profile) redirect('/login?portal=employee')
+  if (!profile) redirect('/login/employee')
 
   if (profile.employee_status === 'inactive') redirect('/employee/pending')   // offboarded
   if (!isEmployeeRole(profile.role)) {

@@ -6,7 +6,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  if (!user) redirect('/login')
+  if (!user) redirect('/login/client')
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -14,7 +14,7 @@ export default async function PortalLayout({ children }: { children: React.React
     .eq('id', user.id)
     .single()
 
-  if (!profile) redirect('/login')
+  if (!profile) redirect('/login/client')
   // Employees (non-staff) only have access to the Employee Portal.
   if (profile.role === 'employee') redirect('/employee')
   // Offboarded staff (PMs / superadmins) lose client-portal access too.

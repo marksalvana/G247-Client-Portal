@@ -14,7 +14,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
   const { tab: rawTab, country } = await searchParams
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
   const hr = isHrProfile(profile)
   // Public holidays moved to Company Settings; keep old links working.

@@ -19,7 +19,7 @@ export default async function MyInitiativesPage({ searchParams }: {
   const sp = await searchParams
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
   // Old links: someone else's plan (?user=) and the team tab now live under Review Initiatives.
   if (sp.user && isUuid(sp.user) && sp.user !== user.id) redirect(`${REVIEWS_PATH}?as=${sp.user}`)
   if (sp.tab === 'team') redirect(REVIEWS_PATH)

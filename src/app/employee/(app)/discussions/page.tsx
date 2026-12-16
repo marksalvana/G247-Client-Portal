@@ -21,7 +21,7 @@ export default async function DiscussionsPage({ searchParams }: { searchParams: 
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
 
   let query = supabase.from('discussion_topics').select('*').order('pinned', { ascending: false })
   query = sort === 'top' ? query.order('score', { ascending: false }).order('last_activity_at', { ascending: false })

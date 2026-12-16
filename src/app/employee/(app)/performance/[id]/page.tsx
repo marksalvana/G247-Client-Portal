@@ -15,7 +15,7 @@ export default async function MyReviewPage({ params }: { params: Promise<{ id: s
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
   const [{ data: profile }, { data }] = await Promise.all([
     supabase.from('profiles').select('role, is_hr, employee_status').eq('id', user.id).single(),
     supabase.from('performance_reviews').select('*').eq('id', id).eq('employee_id', user.id).eq('status', 'shared').maybeSingle(),

@@ -29,7 +29,6 @@ export function LoginForm({ portal, next, initialError }: { portal: PortalKind; 
   const [password, setPassword] = useState('')
   const [error, setError] = useState(friendly(initialError))
   const [loading, setLoading] = useState<'google' | 'password' | null>(null)
-  const [showPassword, setShowPassword] = useState(false)
 
   const handleGoogle = async () => {
     setError('')
@@ -76,47 +75,37 @@ export function LoginForm({ portal, next, initialError }: { portal: PortalKind; 
         {loading === 'google' ? 'Redirecting to Google…' : 'Continue with Google'}
       </button>
       <p className="text-[11.5px] text-center -mt-1" style={{ color: 'rgba(255,255,255,0.35)' }}>
-        Signs you in — or creates your account on first use.
+        {portal === 'employee' ? 'Use your G247 Google account.' : 'Use the Google account your G247 contact registered.'}
       </p>
 
-      {error && (
-        <div role="alert" className="text-[13px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
-          {error}
-        </div>
-      )}
-
-      <div className="flex items-center gap-3 my-1">
+      <div className="flex items-center gap-3 my-1" aria-hidden>
         <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.08)' }} />
-        <button
-          type="button"
-          onClick={() => setShowPassword(v => !v)}
-          className="text-[12px] font-semibold cursor-pointer hover:text-white transition-colors"
-          style={{ color: 'rgba(255,255,255,0.4)' }}
-        >
-          {showPassword ? 'Hide email sign-in' : 'Sign in with email & password instead'}
-        </button>
+        <span className="text-[11px] font-bold uppercase tracking-[1.2px]" style={{ color: 'rgba(255,255,255,0.3)' }}>or</span>
         <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.08)' }} />
       </div>
 
-      {showPassword && (
-        <form onSubmit={handlePassword} className="flex flex-col gap-4">
-          <div>
-            <label className={labelClass} style={{ color: 'rgba(255,255,255,0.5)' }}>Email</label>
-            <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required
-              className={inputClass} style={{ background: 'rgba(255,255,255,0.07)' }} />
+      <form onSubmit={handlePassword} className="flex flex-col gap-4" aria-label="Sign in with email and password">
+        <div>
+          <label htmlFor="login-email" className={labelClass} style={{ color: 'rgba(255,255,255,0.5)' }}>Email</label>
+          <input id="login-email" type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@company.com" required
+            className={inputClass} style={{ background: 'rgba(255,255,255,0.07)' }} />
+        </div>
+        <div>
+          <label htmlFor="login-password" className={labelClass} style={{ color: 'rgba(255,255,255,0.5)' }}>Password</label>
+          <input id="login-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" required
+            className={inputClass} style={{ background: 'rgba(255,255,255,0.07)' }} />
+        </div>
+        {error && (
+          <div role="alert" className="text-[13px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+            {error}
           </div>
-          <div>
-            <label className={labelClass} style={{ color: 'rgba(255,255,255,0.5)' }}>Password</label>
-            <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" required
-              className={inputClass} style={{ background: 'rgba(255,255,255,0.07)' }} />
-          </div>
-          <button type="submit" disabled={loading !== null}
-            className="w-full py-3 rounded-lg font-bold text-[15px] text-white transition-opacity disabled:opacity-60 cursor-pointer"
-            style={{ background: '#D42020' }}>
-            {loading === 'password' ? 'Signing in…' : 'Sign in →'}
-          </button>
-        </form>
-      )}
+        )}
+        <button type="submit" disabled={loading !== null}
+          className="w-full py-3 rounded-lg font-bold text-[15px] text-white transition-opacity disabled:opacity-60 cursor-pointer"
+          style={{ background: '#D42020' }}>
+          {loading === 'password' ? 'Signing in…' : 'Sign in with email →'}
+        </button>
+      </form>
     </div>
   )
 }

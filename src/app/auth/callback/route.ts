@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { resolveEmployeeAccess } from '@/lib/lms/server'
-import { safeNext, portalHome, type PortalKind } from '@/lib/portal'
+import { safeNext, portalHome, loginPath, type PortalKind } from '@/lib/portal'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,10 +14,7 @@ export async function GET(request: Request) {
   const code = url.searchParams.get('code')
 
   const backToLogin = (message: string) => {
-    const dest = new URL('/login', url.origin)
-    dest.searchParams.set('portal', portal)
-    dest.searchParams.set('error', message)
-    return NextResponse.redirect(dest)
+    return NextResponse.redirect(new URL(loginPath(portal, { error: message }), url.origin))
   }
 
   const providerError = url.searchParams.get('error_description') ?? url.searchParams.get('error')

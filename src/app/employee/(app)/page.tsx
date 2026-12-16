@@ -26,7 +26,7 @@ export const dynamic = 'force-dynamic'
 export default async function EmployeeDashboardPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
   const { rows } = await myAssignments(supabase, user.id)
 
