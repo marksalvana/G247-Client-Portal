@@ -5,7 +5,7 @@ import { CompaniesClient } from './companies-client'
 export default async function CompaniesPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  if (!user) redirect('/login/client')
 
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
   if (!profile || profile.role !== 'superadmin') redirect('/dashboard')

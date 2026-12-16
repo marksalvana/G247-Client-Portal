@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export default async function EmployeePendingPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
 
   const access = await resolveEmployeeAccess(user)
   if (access.state === 'granted') redirect('/employee')

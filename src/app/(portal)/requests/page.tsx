@@ -5,10 +5,10 @@ import { RequestsPageClient } from './requests-client'
 export default async function RequestsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  if (!user) redirect('/login/client')
 
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
-  if (!profile) redirect('/login')
+  if (!profile) redirect('/login/client')
 
   let company = null
   if (profile.company_id) {

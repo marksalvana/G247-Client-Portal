@@ -13,7 +13,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
 
   const [{ data: topic }, { data: comments }, { data: profile }] = await Promise.all([
     supabase.from('discussion_topics').select('*').eq('id', id).maybeSingle(),

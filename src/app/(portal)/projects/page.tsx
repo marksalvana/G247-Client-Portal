@@ -13,10 +13,10 @@ export const dynamic = 'force-dynamic'
 export default async function ProjectsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  if (!user) redirect('/login/client')
 
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
-  if (!profile) redirect('/login')
+  if (!profile) redirect('/login/client')
 
   if ((profile.role === 'client_admin' || profile.role === 'client_user') && !profile.company_id) {
     return <div className="p-10 text-gray-400">No company assigned.</div>

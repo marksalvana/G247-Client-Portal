@@ -37,3 +37,14 @@ export function safeNext(next: string | null | undefined, fallback: string) {
 }
 
 export const portalHome = (portal: PortalKind) => (portal === 'employee' ? '/employee' : '/dashboard')
+
+export const isPortalKind = (v: unknown): v is PortalKind => v === 'employee' || v === 'client'
+
+// Each portal has its own sign-in page: /login/employee and /login/client.
+export function loginPath(portal: PortalKind, params: { next?: string | null; error?: string | null } = {}) {
+  const qs = new URLSearchParams()
+  if (params.next) qs.set('next', params.next)
+  if (params.error) qs.set('error', params.error)
+  const s = qs.toString()
+  return `/login/${portal}${s ? `?${s}` : ''}`
+}

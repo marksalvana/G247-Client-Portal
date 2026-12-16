@@ -38,7 +38,7 @@ export default function LandingPage() {
         {PORTALS.map(p => (
           <Link
             key={p.id}
-            href={`/login?portal=${p.id}`}
+            href={`/login/${p.id}`}
             data-testid={`portal-${p.id}`}
             className="group rounded-2xl p-7 border transition-all hover:-translate-y-0.5 no-underline"
             style={{ background: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.09)' }}

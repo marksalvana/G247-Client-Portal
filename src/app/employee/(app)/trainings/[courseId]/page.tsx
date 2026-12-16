@@ -9,7 +9,7 @@ export default async function CoursePage({ params }: { params: Promise<{ courseI
   if (!/^[0-9a-f-]{36}$/i.test(courseId)) notFound()
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
 
   // RLS: employees only see published courses; answers live in a table they can't read.
   const { data: course } = await supabase.from('courses').select('*').eq('id', courseId).maybeSingle()

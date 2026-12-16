@@ -20,7 +20,7 @@ export default async function TrainingsPage({ searchParams }: { searchParams: Pr
   const tab = TABS.some(t => t.id === rawTab) ? rawTab! : 'todo'
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
   const { rows, courses } = await myAssignments(supabase, user.id)
 
   const assignedIds = new Set(rows.map(r => r.course.id))

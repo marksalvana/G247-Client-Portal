@@ -1,4 +1,5 @@
 import { createServerClient } from '@supabase/ssr'
+import { isPortalKind, loginPath, portalHome } from '@/lib/portal'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function proxy(request: NextRequest) {
@@ -26,23 +27,20 @@ export async function proxy(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
 
   const { pathname, search } = request.nextUrl
-  const isAuthRoute = pathname.startsWith('/login')
+  const isAuthRoute = pathname === '/login' || pathname.startsWith('/login/')
   const isEmployeeRoute = pathname === '/employee' || pathname.startsWith('/employee/')
   const isClientRoute = ['/dashboard', '/projects', '/quotes', '/approvals', '/sites', '/requests', '/admin']
     .some(p => pathname === p || pathname.startsWith(p + '/'))
 
-  // Not signed in → portal-specific login, remembering where they were going.
+  // Not signed in → that portal's own sign-in page, remembering where they were going.
   if (!user && (isEmployeeRoute || isClientRoute)) {
-    const url = new URL('/login', request.url)
-    url.searchParams.set('portal', isEmployeeRoute ? 'employee' : 'client')
-    url.searchParams.set('next', pathname + search)
-    return NextResponse.redirect(url)
+    return NextResponse.redirect(new URL(loginPath(isEmployeeRoute ? 'employee' : 'client', { next: pathname + search }), request.url))
   }
 
-  // Already signed in → skip the login page for the chosen portal.
+  // Already signed in → skip the sign-in page for the chosen portal.
   if (user && isAuthRoute) {
-    const portal = request.nextUrl.searchParams.get('portal')
-    return NextResponse.redirect(new URL(portal === 'employee' ? '/employee' : '/dashboard', request.url))
+    const portal = pathname.split('/')[2] ?? request.nextUrl.searchParams.get('portal')
+    if (isPortalKind(portal)) return NextResponse.redirect(new URL(portalHome(portal), request.url))
   }
 
   // `/` is the public landing page (portal picker) — no redirect.

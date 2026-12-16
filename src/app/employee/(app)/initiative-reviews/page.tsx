@@ -20,7 +20,7 @@ export default async function ReviewInitiativesPage({ searchParams }: { searchPa
   const sp = await searchParams
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
   const admin = createAdminClient()
   const colleagues = await subscribedOwners(admin, user.id)
   if (sp.as === user.id) redirect(MY_INITIATIVES_PATH)

@@ -14,7 +14,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
   const tab = rawTab === 'my' ? 'my' : 'all'
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?portal=employee')
+  if (!user) redirect('/login/employee')
 
   const [{ data: me }, { data: reviews }, { data: staff }] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', user.id).single(),
