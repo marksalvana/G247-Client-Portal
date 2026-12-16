@@ -12,6 +12,7 @@ const ROLE_LABELS: Record<string, string> = {
   pm:           'Project Manager',
   client_admin: 'Client Admin',
   client_user:  'Client User',
+  employee:     'Employee',
 }
 
 const ROLE_COLORS: Record<string, string> = {
@@ -19,6 +20,7 @@ const ROLE_COLORS: Record<string, string> = {
   pm:           '#2563eb',
   client_admin: '#7c3aed',
   client_user:  '#22a861',
+  employee:     '#0284c7',
 }
 
 const FILTERS = [
@@ -27,6 +29,7 @@ const FILTERS = [
   ['pm',           'Project Managers'],
   ['client_admin', 'Client Admins'],
   ['client_user',  'Client Users'],
+  ['employee',     'Employees'],
 ]
 
 export function UsersClient({ users, companies }: { users: any[]; companies: any[] }) {
@@ -171,7 +174,7 @@ export function UsersClient({ users, companies }: { users: any[]; companies: any
           <div className="px-7 py-5 flex flex-col gap-3.5">
             <Field label="Full Name" required><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Jane Smith" /></Field>
             <Field label="Email" required>
-              <Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="jane@company.com" disabled={!!editing} />
+              <Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="jane@example.com" disabled={!!editing} />
             </Field>
             <Field label={editing ? 'New Password (leave blank to keep current)' : 'Password'} required={!editing}>
               <Input type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder={editing ? 'Only fill to reset' : 'Temporary password'} />
@@ -182,6 +185,7 @@ export function UsersClient({ users, companies }: { users: any[]; companies: any
                 <option value="pm">Project Manager</option>
                 <option value="client_admin">Client Admin</option>
                 <option value="client_user">Client User</option>
+                <option value="employee">Employee (Employee Portal only)</option>
               </Select>
             </Field>
             {(form.role === 'client_admin' || form.role === 'client_user') && (

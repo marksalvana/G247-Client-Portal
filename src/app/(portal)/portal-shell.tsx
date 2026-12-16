@@ -61,7 +61,12 @@ export function PortalShell({ profile, company, children }: {
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: '#f2f1ef' }}>
-      <Sidebar navItems={navItems} user={profile} company={company} />
+      <Sidebar
+        navItems={navItems}
+        user={profile}
+        company={company}
+        switchLink={profile.role === 'superadmin' || profile.role === 'pm' ? { href: '/employee', label: 'Employee Portal' } : null}
+      />
       <div className="flex-1 flex flex-col overflow-hidden">
         <TopBar title={title} user={profile} company={company} />
         <main className="flex-1 overflow-hidden pb-[64px] md:pb-0">

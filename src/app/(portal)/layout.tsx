@@ -15,6 +15,10 @@ export default async function PortalLayout({ children }: { children: React.React
     .single()
 
   if (!profile) redirect('/login')
+  // Employees (non-staff) only have access to the Employee Portal.
+  if (profile.role === 'employee') redirect('/employee')
+  // Offboarded staff (PMs / superadmins) lose client-portal access too.
+  if (profile.employee_status === 'inactive') redirect('/employee/pending')
 
   let company = null
   if (profile.company_id) {

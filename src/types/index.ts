@@ -1,4 +1,4 @@
-export type UserRole = 'superadmin' | 'pm' | 'client_admin' | 'client_user'
+export type UserRole = 'superadmin' | 'pm' | 'client_admin' | 'client_user' | 'employee'
 
 export interface Profile {
   id: string
@@ -8,7 +8,21 @@ export interface Profile {
   company_id: string | null
   avatar_initials: string
   created_at: string
+  job_title?: string | null
+  department?: string | null
+  start_date?: string | null
+  avatar_url?: string | null
+  is_hr?: boolean
+  phone?: string | null
+  location?: string | null
+  employment_type?: EmploymentType
+  manager_id?: string | null
+  end_date?: string | null
+  employee_status?: 'active' | 'inactive'
+  country_code?: string | null   // ISO 3166-1 alpha-2; decides which public holidays apply
 }
+
+export type EmploymentType = 'full_time' | 'part_time' | 'casual' | 'contractor'
 
 export interface Company {
   id: string
@@ -140,4 +154,277 @@ export interface MondayItem {
   name: string
   state: string
   column_values: { id: string; text: string; value: string }[]
+}
+
+// ── Employee portal / LMS ───────────────────────────────────────────────────
+
+export type LessonType = 'text' | 'video' | 'link'
+export type AssignmentStatus = 'assigned' | 'in_progress' | 'completed'
+
+export interface Course {
+  id: string
+  title: string
+  description: string
+  category: string
+  estimated_minutes: number
+  required_for_onboarding: boolean
+  due_days: number
+  requires_acknowledgement: boolean
+  acknowledgement_text: string | null
+  pass_score: number
+  is_published: boolean
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+export interface Lesson {
+  id: string
+  course_id: string
+  title: string
+  content_type: LessonType
+  body: string
+  url: string | null
+  estimated_minutes: number
+  sort_order: number
+}
+
+export interface QuizQuestion {
+  id: string
+  course_id: string
+  question: string
+  options: string[]
+  sort_order: number
+}
+
+export interface CourseAssignment {
+  id: string
+  course_id: string
+  user_id: string
+  assigned_by: string | null
+  assigned_at: string
+  due_date: string | null
+  status: AssignmentStatus
+  progress_percent: number
+  started_at: string | null
+  completed_at: string | null
+  acknowledged_at: string | null
+  best_score: number | null
+}
+
+export interface EmployeeInvite {
+  id: string
+  email: string
+  full_name: string | null
+  job_title: string | null
+  department: string | null
+  start_date: string | null
+  created_at: string
+  accepted_at: string | null
+}
+
+export interface AccessRequest {
+  id: string
+  user_id: string
+  status: 'pending' | 'approved' | 'declined'
+  message: string | null
+  created_at: string
+  decided_at: string | null
+}
+
+// ── Leave management ────────────────────────────────────────────────────────
+
+export interface LeaveType {
+  id: string
+  code: string
+  name: string
+  description: string
+  color: string
+  default_days: number | null   // null = unlimited (e.g. unpaid)
+  prorate: boolean              // pro-rata in a starter's first year
+  paid: boolean
+  is_active: boolean
+  sort_order: number
+}
+
+export interface LeaveBalance {
+  id: string
+  user_id: string
+  leave_type_id: string
+  year: number
+  entitled_days: number
+  adjustment_days: number
+  adjustment_note: string | null
+  updated_at: string
+}
+
+export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+
+export interface LeaveRequest {
+  id: string
+  user_id: string
+  leave_type_id: string
+  start_date: string
+  end_date: string
+  half_day: 'none' | 'am' | 'pm'
+  days: number
+  reason: string
+  status: LeaveStatus
+  reviewed_by: string | null
+  reviewed_at: string | null
+  review_note: string | null
+  created_at: string
+}
+
+export interface PublicHoliday { date: string; name: string; country_code: string; region?: string | null }
+
+// ── Employee concerns (migration 022) ───────────────────────────────────────
+export type ConcernCategory =
+  | 'bullying' | 'sexual_harassment' | 'discrimination' | 'misconduct'
+  | 'health_safety' | 'interpersonal' | 'wellbeing' | 'other'
+export type ConcernStatus = 'new' | 'in_review' | 'resolved' | 'withdrawn'
+
+export interface EmployeeConcern {
+  id: string
+  ref_no: number
+  reporter_id: string | null
+  reporter_name: string
+  category: ConcernCategory
+  subject_user_id: string | null
+  subject_name: string | null
+  incident_date: string | null
+  description: string
+  witnesses: string | null
+  urgent: boolean
+  status: ConcernStatus
+  assigned_to: string | null
+  resolution: string | null
+  resolved_by: string | null
+  resolved_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ConcernUpdate {
+  id: string
+  concern_id: string
+  author_id: string | null
+  author_role: 'reporter' | 'hr'
+  kind: 'status' | 'message' | 'note'
+  internal: boolean
+  status: ConcernStatus | null
+  body: string | null
+  created_at: string
+}
+
+// ── Announcements (migration 023) ───────────────────────────────────────────
+export interface Announcement {
+  id: string
+  title: string
+  body: string
+  important: boolean
+  starts_at: string
+  ends_at: string | null
+  created_by: string | null
+  author_name: string
+  updated_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+// ── Performance reviews (migration 024) ─────────────────────────────────────
+export type ReviewType = 'probation' | 'quarterly' | 'mid_year' | 'annual' | 'ad_hoc'
+export type ReviewStatus = 'draft' | 'shared'
+
+export interface PerformanceReview {
+  id: string
+  employee_id: string
+  review_type: ReviewType
+  period_start: string
+  period_end: string
+  review_date: string
+  reviewer_id: string | null
+  reviewer_name: string
+  overall_rating: number | null
+  ratings: Record<string, number>
+  summary: string | null
+  strengths: string | null
+  improvements: string | null
+  goals: string | null
+  status: ReviewStatus
+  shared_at: string | null
+  shared_by: string | null
+  acknowledged_at: string | null
+  employee_comment: string | null
+  created_by: string | null
+  updated_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+// ── Discussion board (migration 025) ────────────────────────────────────────
+export type DiscussionCategory = 'general' | 'ideas' | 'questions' | 'work' | 'social'
+
+export interface DiscussionTopic {
+  id: string
+  author_id: string | null
+  category: DiscussionCategory
+  title: string
+  body: string
+  pinned: boolean
+  locked: boolean
+  upvotes: number
+  downvotes: number
+  score: number
+  comment_count: number
+  last_activity_at: string
+  edited_at: string | null
+  created_at: string
+}
+
+export interface DiscussionComment {
+  id: string
+  topic_id: string
+  parent_id: string | null
+  author_id: string | null
+  body: string
+  upvotes: number
+  downvotes: number
+  score: number
+  edited_at: string | null
+  deleted_at: string | null
+  deleted_by: 'author' | 'moderator' | null
+  created_at: string
+}
+
+// Public author details shown next to posts.
+export interface DiscussionAuthor { id: string; name: string; avatar_initials: string; job_title: string | null }
+
+// ── Initiatives planning (migration 027) ────────────────────────────────────
+// An initiative: something to complete in a given week (migration 029).
+export interface Initiative {
+  id: string
+  owner_id: string
+  title: string
+  description: string          // details / action plan
+  week_start: string           // Monday of the week it's planned for
+  status: 'not_started' | 'in_progress' | 'blocked' | 'done' | 'dropped' | 'carried_over'
+  done_at: string | null
+  origin_week: string          // week it was first planned for
+  carried_from_id: string | null
+  carry_count: number
+  created_at: string
+  updated_at: string
+}
+
+// A subscriber's feedback on one week of someone's plan (migration 028).
+export interface InitiativeFeedback {
+  id: string
+  owner_id: string
+  week_start: string
+  reviewer_id: string | null
+  reviewer_name: string
+  comment: string
+  created_at: string
+  updated_at: string
 }

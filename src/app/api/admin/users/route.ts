@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
+import { assignOnboarding } from '@/lib/lms/server'
+import { isEmployeeRole } from '@/lib/portal'
 
 function adminClient() {
   return createClient(
@@ -44,6 +46,11 @@ export async function POST(request: Request) {
     .update({ role: role ?? 'client_user', ...(company_id ? { company_id } : {}) })
     .eq('id', data.user.id)
   if (profileError) return NextResponse.json({ error: profileError.message }, { status: 400 })
+
+  if (isEmployeeRole(role)) {
+    await admin.from('profiles').update({ start_date: new Date().toISOString().slice(0, 10) }).eq('id', data.user.id)
+    await assignOnboarding(admin, data.user.id, user.id)
+  }
 
   return NextResponse.json({ user: data.user })
 }

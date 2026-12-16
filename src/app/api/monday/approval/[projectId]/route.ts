@@ -99,7 +99,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
   const approverCol  = findColumnByTitle(subBoard?.columns ?? [], 'C. Approver')
   const updateDateCol = findColumnByTitle(subBoard?.columns ?? [], 'C. Approval update')
 
-  const approver = (profile?.name ?? user.email ?? 'G247 Portal').toString()
+  const approver = (profile?.name ?? user.email ?? 'G247 Hub').toString()
   const today    = new Date().toISOString().slice(0, 10) // YYYY-MM-DD in UTC
   const targetLabel = APPROVAL_LABELS[action]
 
@@ -139,8 +139,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
     // comment. This shows up in the project's discussion feed.
     const verb = action === 'approve' ? 'approved' : 'rejected'
     const noteBody = comment.trim().length > 0
-      ? `🟢 ${approver} ${verb} via the G247 Portal:\n\n${comment.trim()}`
-      : `🟢 ${approver} ${verb} via the G247 Portal.`
+      ? `🟢 ${approver} ${verb} via the G247 Hub:\n\n${comment.trim()}`
+      : `🟢 ${approver} ${verb} via the G247 Hub.`
     try { await createItemUpdate(project.monday_item_id, noteBody) } catch { /* non-fatal */ }
 
     return NextResponse.json({ ok: true, status: targetLabel })
