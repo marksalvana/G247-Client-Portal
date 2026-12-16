@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
+import { assignOnboarding } from '@/lib/lms/server'
+import { isEmployeeRole } from '@/lib/portal'
 
 function adminClient() {
   return createClient(
@@ -37,10 +39,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (typeof role === 'string') profileUpdate.role = role
   if (company_id !== undefined) profileUpdate.company_id = company_id || null
 
+  const { data: before } = await admin.from('profiles').select('role, start_date').eq('id', id).single()
+  const becomesEmployee = typeof role === 'string' && isEmployeeRole(role) && !isEmployeeRole(before?.role)
+  if (becomesEmployee && !before?.start_date) profileUpdate.start_date = new Date().toISOString().slice(0, 10)
+
   if (Object.keys(profileUpdate).length > 0) {
     const { error } = await admin.from('profiles').update(profileUpdate).eq('id', id)
     if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   }
+  // New to the Employee Portal → assign the required onboarding trainings.
+  if (becomesEmployee) await assignOnboarding(admin, id, gate.user.id)
 
   if (password && typeof password === 'string' && password.length >= 6) {
     const { error } = await admin.auth.admin.updateUserById(id, { password })

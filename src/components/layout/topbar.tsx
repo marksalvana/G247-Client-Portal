@@ -11,6 +11,7 @@ const roleBadgeStyles: Record<string, string> = {
   pm:           'bg-blue-100 text-blue-700',
   client_admin: 'bg-purple-100 text-purple-700',
   client_user:  'bg-amber-100 text-amber-700',
+  employee:     'bg-sky-100 text-sky-700',
 }
 
 const roleLabels: Record<string, string> = {
@@ -18,6 +19,7 @@ const roleLabels: Record<string, string> = {
   pm:           'Project Manager',
   client_admin: 'Client Admin',
   client_user:  'Client',
+  employee:     'Employee',
 }
 
 interface TopBarProps {
@@ -42,7 +44,7 @@ export function TopBar({ title, user, company }: TopBarProps) {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut()
-    router.push('/login')
+    router.push('/')
     router.refresh()
   }
 
@@ -61,7 +63,7 @@ export function TopBar({ title, user, company }: TopBarProps) {
 
       <div className="flex items-center gap-3 md:gap-4">
         <span className={`hidden md:inline-flex text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wide ${roleBadgeStyles[user.role] ?? 'bg-gray-100 text-gray-500'}`}>
-          {roleLabels[user.role] ?? user.role}
+          {roleLabels[user.role] ?? user.role}{user.is_hr && user.role !== 'superadmin' ? ' · HR' : ''}
         </span>
         <button onClick={handleSignOut} className="hidden md:inline-block text-xs text-gray-400 hover:text-gray-600 cursor-pointer">Sign out</button>
 
@@ -84,7 +86,7 @@ export function TopBar({ title, user, company }: TopBarProps) {
               <div className="text-[13px] font-bold truncate">{user.name}</div>
               <div className="text-[11.5px] text-gray-400 truncate mb-2">{user.email}</div>
               <span className={`inline-flex text-[10.5px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide mb-2 ${roleBadgeStyles[user.role] ?? 'bg-gray-100 text-gray-500'}`}>
-                {roleLabels[user.role] ?? user.role}
+                {roleLabels[user.role] ?? user.role}{user.is_hr && user.role !== 'superadmin' ? ' · HR' : ''}
               </span>
               <button onClick={handleSignOut}
                 className="w-full mt-1 text-left text-[13px] font-semibold py-2 px-2 rounded-lg hover:bg-[#faf9f8]"

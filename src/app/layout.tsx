@@ -9,8 +9,8 @@ const dmSans = DM_Sans({
 })
 
 export const metadata: Metadata = {
-  title: 'G247 Client Portal',
-  description: 'Group 24/7 Worldwide — Client Portal',
+  title: 'G247 Portal',
+  description: 'Group 24/7 Worldwide — Employee & Client Portal',
 }
 
 export const viewport = {
