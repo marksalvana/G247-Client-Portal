@@ -46,7 +46,7 @@ drop trigger if exists initiative_feedback_touch on public.initiative_feedback;
 create trigger initiative_feedback_touch before update on public.initiative_feedback
   for each row execute function public.touch_updated_at();
 
--- Move existing supervisor feedback (migration 026) and keep its author's access.
+-- Move existing supervisor feedback (migration 027) and keep its author's access.
 do $$
 begin
   if exists (select 1 from information_schema.columns

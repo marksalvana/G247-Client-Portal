@@ -278,7 +278,7 @@ export interface LeaveRequest {
 
 export interface PublicHoliday { date: string; name: string; country_code: string; region?: string | null }
 
-// ── Employee concerns (migration 021) ───────────────────────────────────────
+// ── Employee concerns (migration 022) ───────────────────────────────────────
 export type ConcernCategory =
   | 'bullying' | 'sexual_harassment' | 'discrimination' | 'misconduct'
   | 'health_safety' | 'interpersonal' | 'wellbeing' | 'other'
@@ -317,7 +317,7 @@ export interface ConcernUpdate {
   created_at: string
 }
 
-// ── Announcements (migration 022) ───────────────────────────────────────────
+// ── Announcements (migration 023) ───────────────────────────────────────────
 export interface Announcement {
   id: string
   title: string
@@ -332,7 +332,7 @@ export interface Announcement {
   updated_at: string
 }
 
-// ── Performance reviews (migration 023) ─────────────────────────────────────
+// ── Performance reviews (migration 024) ─────────────────────────────────────
 export type ReviewType = 'probation' | 'quarterly' | 'mid_year' | 'annual' | 'ad_hoc'
 export type ReviewStatus = 'draft' | 'shared'
 
@@ -362,7 +362,7 @@ export interface PerformanceReview {
   updated_at: string
 }
 
-// ── Discussion board (migration 024) ────────────────────────────────────────
+// ── Discussion board (migration 025) ────────────────────────────────────────
 export type DiscussionCategory = 'general' | 'ideas' | 'questions' | 'work' | 'social'
 
 export interface DiscussionTopic {
@@ -400,8 +400,8 @@ export interface DiscussionComment {
 // Public author details shown next to posts.
 export interface DiscussionAuthor { id: string; name: string; avatar_initials: string; job_title: string | null }
 
-// ── Initiatives planning (migration 026) ────────────────────────────────────
-// An initiative: something to complete in a given week (migration 028).
+// ── Initiatives planning (migration 027) ────────────────────────────────────
+// An initiative: something to complete in a given week (migration 029).
 export interface Initiative {
   id: string
   owner_id: string
@@ -417,7 +417,7 @@ export interface Initiative {
   updated_at: string
 }
 
-// A subscriber's feedback on one week of someone's plan (migration 027).
+// A subscriber's feedback on one week of someone's plan (migration 028).
 export interface InitiativeFeedback {
   id: string
   owner_id: string

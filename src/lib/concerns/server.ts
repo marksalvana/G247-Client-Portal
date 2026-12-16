@@ -1,6 +1,6 @@
 // Server-side employee-concern rules. The /api/concerns/* routes write with the
 // service role, so they must apply the same visibility rules as the RLS
-// policies in migration 021 — that's what concernForActor() does.
+// policies in migration 022 — that's what concernForActor() does.
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { jsonError } from '@/lib/lms/server'

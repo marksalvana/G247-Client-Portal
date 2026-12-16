@@ -55,7 +55,7 @@ update public.profiles
    and exists (select 1 from public.public_holidays);
 
 -- ── Column guard: users can't change their own country ─────────────────────
--- Same as migration 019, plus country_code.
+-- Same as migration 020, plus country_code.
 create or replace function public.protect_profile_columns()
 returns trigger language plpgsql as $$
 begin

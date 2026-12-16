@@ -15,7 +15,7 @@
 --
 -- Conversion: the old program table is dropped; its tasks become initiatives
 -- ('open' → 'not_started') and note their program as "Part of: …" in the
--- description. Subscribers, notes and feedback (migration 027) are unchanged.
+-- description. Subscribers, notes and feedback (migration 028) are unchanged.
 -- ─────────────────────────────────────────────────────────────────────────────
 
 do $$

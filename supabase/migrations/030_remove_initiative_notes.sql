@@ -1,7 +1,7 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Initiatives: remove the weekly "Notes for my subscribers"
 --
--- The weekly note (initiative_week_notes, migration 026) is no longer part of
+-- The weekly note (initiative_week_notes, migration 027) is no longer part of
 -- the tool. Subscribers' feedback (initiative_feedback) stays. My Initiatives
 -- now shows a log of initiatives completed in the last month instead (read
 -- from initiatives.done_at; no schema change needed).

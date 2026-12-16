@@ -6,7 +6,7 @@ export const ANNOUNCEMENT_LIMITS = { titleMax: 120, bodyMax: 5000 } as const
 export type AnnouncementState = 'active' | 'scheduled' | 'ended'
 
 // Active while starts_at <= now and (no end, or the end is still ahead) —
-// the same rule as the RLS policy in migration 022.
+// the same rule as the RLS policy in migration 023.
 export function announcementState(a: Pick<Announcement, 'starts_at' | 'ends_at'>, now = Date.now()): AnnouncementState {
   if (Date.parse(a.starts_at) > now) return 'scheduled'
   if (a.ends_at && Date.parse(a.ends_at) <= now) return 'ended'

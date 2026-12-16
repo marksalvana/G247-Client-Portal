@@ -51,7 +51,7 @@ export const currentWeek = (now = new Date()) => weekOf(companyToday(now))
 
 // Unfinished initiatives move to next week on Sunday at 11 pm company time
 // (still Sunday evening in Manila). Same rule as the database's scheduled
-// job, public.initiatives_rollover_week() (migration 030).
+// job, public.initiatives_rollover_week() (migration 031).
 export const ROLLOVER_HOUR = 23
 export const ROLLOVER_LABEL = 'Sunday at 11 pm'
 

@@ -16,7 +16,7 @@
 
 alter table public.profiles add column if not exists is_hr boolean not null default false;
 
--- Extend the privileged-column guard from migration 017 with is_hr.
+-- Extend the privileged-column guard from migration 018 with is_hr.
 create or replace function public.protect_profile_columns()
 returns trigger language plpgsql as $$
 begin

@@ -46,7 +46,7 @@ Employee menu:
   * **Quiz Reviews** (`/employee/admin/reviews`): grade essay answers, with a badge showing how many are waiting
 
 * **Course:** title, category, length, *required for onboarding*, *due within N days*, quiz pass mark, optional signed acknowledgement (policies), and a draft/published state.
-* **Who authors:** HR users and superadmins (migration 020 moved LMS administration from superadmin-only to `is_hr()`).
+* **Who authors:** HR users and superadmins (migration 021 moved LMS administration from superadmin-only to `is_hr()`).
 * **Lessons:** reading (Markdown subset), **video**, or a resource link.
   * For video, paste the **YouTube embed code** (YouTube → *Share → Embed*) or any YouTube link: watch, youtu.be, shorts, live, embed or nocookie URLs, including start times.
   * The editor validates the link, shows the detected video ID and start time, and previews the video.
@@ -75,7 +75,7 @@ Employee menu:
 
 Employees can read their own progress but **can't write it**. Progress changes only go through `/api/lms/*` routes, which check enrollment and ordering (lessons → quiz → acknowledgement) and then write with the service role.
 
-## Employee Records (migration 019)
+## Employee Records (migration 020)
 
 Used by HR (superadmins, plus anyone given **HR access**):
 
@@ -107,7 +107,7 @@ Used by HR (superadmins, plus anyone given **HR access**):
 
 **Adding a setting:** add an entry to `SETTINGS_SECTIONS` in `src/lib/settings.ts`, then add a page at `src/app/employee/(app)/hr/settings/<section>/page.tsx`. The shared layout there provides the header and the section tabs.
 
-## Countries and public holidays (migration 025)
+## Countries and public holidays (migration 026)
 
 Staff can be in different countries, and each country has its own public holidays.
 
@@ -118,7 +118,7 @@ Staff can be in different countries, and each country has its own public holiday
 * **Changes apply to new requests.** Changing someone's country, or a country's holidays, doesn't recount leave that is already filed. This matches how holiday changes already worked.
 * **Existing data:** the migration gives every existing holiday the country from its old `region` column (`AU` by default). It gives existing staff the country those holidays are in, so their leave counts don't change. `region` is kept but no longer used.
 
-## Initiatives planning (migrations 026–030)
+## Initiatives planning (migrations 027–031)
 
 A simple weekly planning tool for the weekly meeting where employees report to the people they report to. Each **initiative** is something to complete in a given week. Every week an employee lists:
 * the initiatives they're completing this week, with each one's status;
@@ -171,7 +171,7 @@ Anything not done moves to next week automatically on Sunday at 11 pm. It's for 
 **How it works:**
 * **Weeks:** weeks start on Monday in the company time zone (`COMPANY_TIME_ZONE` in `src/lib/initiatives/shared.ts`, *Australia/Sydney*), not UTC. A Monday-morning meeting therefore already sees the new week.
 * **The Sunday move** is done in two places, both using the same rule (open initiatives belong in next week from Sunday 23:00 Sydney time: `rolloverWeek()` in `src/lib/initiatives/shared.ts` = `public.initiatives_rollover_week()` in SQL):
-  1. **Scheduled job** (migration 030): `pg_cron` runs `public.initiatives_roll_over()` every 15 minutes, so the move happens at 11 pm on Sunday and any missed run is caught up. The function moves open initiatives from earlier weeks into the target week for active staff:
+  1. **Scheduled job** (migration 031): `pg_cron` runs `public.initiatives_roll_over()` every 15 minutes, so the move happens at 11 pm on Sunday and any missed run is caught up. The function moves open initiatives from earlier weeks into the target week for active staff:
      * each old row is marked `carried_over` (shown as *Moved on*);
      * a copy is created with `carried_from_id` pointing to it and `carry_count + 1`.
 
@@ -198,7 +198,7 @@ Anything not done moves to next week automatically on Sunday at 11 pm. It's for 
   Since the feature hasn't been released, 026–030 can be squashed into one migration before the first deploy.
 * **Deleting:** deleting an employee deletes their initiatives, subscriptions and feedback.
 
-## Discussion Board (migration 024)
+## Discussion Board (migration 025)
 
 A company-wide board under *Community → Discussion Board*. It's for everyone on the Employee Portal: employees, PMs and superadmins.
 
@@ -231,7 +231,7 @@ A company-wide board under *Community → Discussion Board*. It's for everyone o
 
 **Mobile navigation:** when a role has more than five pages, the bottom tab bar shows four tabs and a **More** tab that lists the rest, with badges. Before, pages after the fifth couldn't be reached on a phone. This applies to both portals.
 
-## Performance Reviews (migration 023)
+## Performance Reviews (migration 024)
 
 HR (superadmins, plus anyone with HR access) records employees' performance evaluations. Employees see their own reviews once HR shares them.
 
@@ -258,7 +258,7 @@ HR (superadmins, plus anyone with HR access) records employees' performance eval
 * Writes happen only through the API routes, which validate the type, dates, period order, reviewer, ratings (1–5, known competencies only) and text lengths.
 * Reviews are part of the employee's record: **deleting an employee permanently deletes their reviews**. Deactivating keeps them.
 
-## Announcements (migration 022)
+## Announcements (migration 023)
 
 HR (superadmins, plus anyone with HR access) posts company-wide announcements under *HR Management → Announcements*. Everyone on the Employee Portal (employees, PMs, superadmins) sees the active ones first on their dashboard.
 
@@ -277,7 +277,7 @@ HR (superadmins, plus anyone with HR access) posts company-wide announcements un
   * Clients and deactivated staff see nothing.
 * **Records:** the author's name is stored with the announcement. Announcements stay when the author's account is deleted.
 
-## Employee Concerns (migration 021)
+## Employee Concerns (migration 022)
 
 Employees can report a work-related concern to HR confidentially, for example bullying or harassment, sexual harassment, discrimination, misconduct, health & safety, conflict with a colleague, or workload and wellbeing.
 
@@ -310,7 +310,7 @@ Statuses: *New → In review → Resolved*, or *Withdrawn* by the reporter. A re
 
 **Notifications:** HR is notified in the app, through the nav badge and the inbox. The app has no email provider, so nothing is emailed yet.
 
-## Leave Management (migration 018)
+## Leave Management (migration 019)
 
 **Employees** (*Leave Management* page):
 * View their **leave credits** for the current year: available / entitlement, used, and pending (pending days are reserved).
@@ -338,16 +338,16 @@ Statuses: *New → In review → Resolved*, or *Withdrawn* by the reporter. A re
 
 **Public holidays:** these are set per country (see [Countries and public holidays](#countries-and-public-holidays-migration-025)). Add your state's holidays, such as Labour Day or Melbourne Cup Day, to your country under *Company Settings → Public holidays*. Old links to Leave Management's holidays tab (`/employee/leave?tab=holidays`) redirect there.
 
-## Security changes (migration 017)
+## Security changes (migration 018)
 
-Public sign-up means anyone with a Google account can create an account, so migration 017 also fixes two existing problems:
+Public sign-up means anyone with a Google account can create an account, so migration 018 also fixes two existing problems:
 
 1. **Privilege escalation:** the `profiles_update_self` policy let any user update their own `role` (for example to `superadmin`) through the Supabase REST API. A trigger (`protect_profile_columns`) now blocks non-superadmins from changing `role`, `company_id`, `email` or `start_date`.
 2. **Role at sign-up:** `handle_new_user` used to read the role from `user_metadata`, which users control when they sign up. It now reads `app_metadata.role`, which only the service role can set. `/api/admin/users` was updated to match.
 
 ## Production setup
 
-1. **Run the migrations:** `supabase/migrations/017_employee_portal_lms.sql`, `018_leave_management.sql`, `019_employee_records.sql`, `020_hr_training_authoring.sql`, `021_employee_concerns.sql`, `022_announcements.sql`, `023_performance_reviews.sql`, `024_discussions.sql`, `025_holiday_countries.sql`, `026_initiatives.sql`, `027_initiative_subscribers.sql`, `028_initiatives_as_items.sql`, `029_remove_initiative_notes.sql` and `030_initiatives_sunday_rollover.sql`. **Before running 030, enable `pg_cron`** (Supabase → Database → Extensions), so it can schedule the Sunday move of unfinished initiatives (`select * from cron.job where jobname = 'initiatives-rollover'` shows it). If 030 ran without `pg_cron`, enable it and run the last block of 030 again. Then load each country's public holidays under *Company Settings → Public holidays* (HR), and check every employee's country in Employee Records.
+1. **Run the migrations:** `supabase/migrations/018_employee_portal_lms.sql`, `019_leave_management.sql`, `020_employee_records.sql`, `021_hr_training_authoring.sql`, `022_employee_concerns.sql`, `023_announcements.sql`, `024_performance_reviews.sql`, `025_discussions.sql`, `026_holiday_countries.sql`, `027_initiatives.sql`, `028_initiative_subscribers.sql`, `029_initiatives_as_items.sql`, `030_remove_initiative_notes.sql` and `031_initiatives_sunday_rollover.sql`. **Before running 031, enable `pg_cron`** (Supabase → Database → Extensions), so it can schedule the Sunday move of unfinished initiatives (`select * from cron.job where jobname = 'initiatives-rollover'` shows it). If 030 ran without `pg_cron`, enable it and run the last block of 031 again. Then load each country's public holidays under *Company Settings → Public holidays* (HR), and check every employee's country in Employee Records.
 2. **Google OAuth client:** in Google Cloud Console → APIs & Services → Credentials, create an *OAuth client ID* (type *Web application*).
    * Authorised redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`
    * OAuth consent screen: app name, support email, and the scopes `email`, `profile`, `openid`.
@@ -381,4 +381,4 @@ No new environment variables are needed; Google is configured in Supabase.
 | Performance reviews | `src/app/employee/(app)/hr/performance/**`, `src/app/employee/(app)/performance/**`, `src/components/performance/*`, `src/lib/performance/*`, `src/app/api/hr/performance/**`, `src/app/api/performance/**` |
 | Announcements | `src/app/employee/(app)/hr/announcements/*`, `src/components/announcements/*`, `src/lib/announcements/*`, `src/app/api/hr/announcements/**`; the dashboard section is in `src/app/employee/(app)/page.tsx` |
 | Training authoring / quizzes | `src/app/employee/(app)/admin/{courses,people,reviews}/**`, `src/lib/lms/{youtube,quiz}.ts`, `src/app/api/lms/**` |
-| Schema | `supabase/migrations/017_employee_portal_lms.sql` … `024_discussions.sql` |
+| Schema | `supabase/migrations/018_employee_portal_lms.sql` … `025_discussions.sql` |

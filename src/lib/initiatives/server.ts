@@ -49,7 +49,7 @@ export async function staffDirectory(admin: Admin, exceptId: string) {
 // old row stays in its week as 'carried_over'; the copy (same status and
 // description) links back to it. Safe to run concurrently: carried_from_id is
 // unique, so an initiative is only copied once. The database job
-// initiatives_roll_over() (migration 030) does the same on a schedule; this
+// initiatives_roll_over() (migration 031) does the same on a schedule; this
 // covers anything it hasn't reached yet.
 export async function rollOver(admin: Admin, ownerIds: string[], week = rolloverWeek()) {
   if (!ownerIds.length) return 0
